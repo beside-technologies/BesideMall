@@ -1,7 +1,15 @@
-import React, { useState } from 'react';
-import { CheckCircle2, Trash2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, MapPin, Trash2, X } from 'lucide-react';
 import { useCart } from '../../context/CartContext.tsx';
 import { useSettings } from '../../context/SettingsContext.tsx';
+import { useAuth } from '../../context/AuthContext.tsx';
+import { ALL_NIGERIA_STATES, DELIVERY_ZONES } from '../../lib/catalogData.ts';
+import {
+  isValidDeliveryAddress,
+  loadSavedDeliveryAddress,
+  saveDeliveryAddress,
+  type SavedDeliveryAddress,
+} from '../../lib/address.ts';
 import {
   calculateLockAndPay,
   calculateWeightBasedDeliveryFee,
@@ -24,18 +32,75 @@ export const CartDrawer: React.FC = () => {
 
   const {
     selectedState,
+    setSelectedState,
+    preferHubPickup,
+    setPreferHubPickup,
     activeZone,
     platformSettings,
     installmentSettings,
     bankAccounts,
   } = useSettings();
+  const { user } = useAuth();
 
   const [checkoutSubmitted, setCheckoutSubmitted] = useState<string | null>(null);
+  const [savedAddress, setSavedAddress] = useState<SavedDeliveryAddress | null>(null);
+  const [addressDraft, setAddressDraft] = useState<SavedDeliveryAddress>({
+    fullName: '',
+    phone: '',
+    state: selectedState || 'Lagos',
+    city: '',
+    streetAddress: '',
+  });
+  const [isEditingAddress, setIsEditingAddress] = useState(true);
+  const [confirmSavedAddress, setConfirmSavedAddress] = useState(false);
+  const [saveAsDefault, setSaveAsDefault] = useState(true);
+  const [addressError, setAddressError] = useState<string | null>(null);
   const [senderName, setSenderName] = useState('');
   const [senderBank, setSenderBank] = useState('');
   const [receiptFileName, setReceiptFileName] = useState<string | null>(null);
 
+  const hubStates = DELIVERY_ZONES[0]?.states ?? [];
+
+  useEffect(() => {
+    if (!isDrawerOpen) return;
+    let active = true;
+
+    async function hydrateAddress() {
+      const loaded = await loadSavedDeliveryAddress(user?.id);
+      if (!active) return;
+      if (loaded && isValidDeliveryAddress(loaded)) {
+        setSavedAddress(loaded);
+        setAddressDraft(loaded);
+        setIsEditingAddress(false);
+        setConfirmSavedAddress(false);
+        setSelectedState(loaded.state);
+      } else {
+        setSavedAddress(null);
+        setIsEditingAddress(true);
+        if (loaded) {
+          setAddressDraft((prev) => ({
+            fullName: loaded.fullName || prev.fullName,
+            phone: loaded.phone || prev.phone,
+            state: loaded.state || prev.state,
+            city: loaded.city || prev.city,
+            streetAddress: loaded.streetAddress || prev.streetAddress,
+          }));
+        }
+      }
+      setAddressError(null);
+    }
+
+    void hydrateAddress();
+    return () => {
+      active = false;
+    };
+  }, [isDrawerOpen, setSelectedState, user?.id]);
+
   if (!isDrawerOpen) return null;
+
+  const activeAddressState =
+    !isEditingAddress && savedAddress ? savedAddress.state : addressDraft.state;
+  const supportsHubPickup = hubStates.includes(activeAddressState);
 
   const deliveryFeeKobo =
     items.length === 0
@@ -62,11 +127,42 @@ export const CartDrawer: React.FC = () => {
 
   const activeBanks = bankAccounts.filter((b) => b.isActive);
 
-  const handleCheckoutSubmit = (e: React.FormEvent) => {
+  const handleStateSelection = (nextState: string) => {
+    setAddressDraft((prev) => ({ ...prev, state: nextState }));
+    setSelectedState(nextState);
+    if (!hubStates.includes(nextState) && preferHubPickup) {
+      setPreferHubPickup(false);
+    }
+  };
+
+  const handleCheckoutSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAddressError(null);
+
+    const usingSaved = Boolean(!isEditingAddress && savedAddress);
+    const effectiveAddress = usingSaved && savedAddress ? savedAddress : addressDraft;
+
+    if (usingSaved) {
+      if (!confirmSavedAddress) {
+        setAddressError('Please confirm delivery to your saved address or click Change.');
+        return;
+      }
+    } else {
+      if (!isValidDeliveryAddress(effectiveAddress)) {
+        setAddressError(
+          'Please enter recipient full name, phone, state, city/LGA, and street address.'
+        );
+        return;
+      }
+      if (saveAsDefault) {
+        await saveDeliveryAddress(effectiveAddress, user?.id);
+        setSavedAddress(effectiveAddress);
+      }
+    }
+
     const ref = `BM-PAY-${Math.floor(100000 + Math.random() * 900000)}`;
     setCheckoutSubmitted(
-      `Order reference ${ref} created (${formatWeightFromGrams(
+      `Order reference ${ref} created for delivery to ${effectiveAddress.city}, ${effectiveAddress.state} (${formatWeightFromGrams(
         totalWeightGrams
       )} via ${vehicleType === 'bike' ? 'Dispatch Bike' : 'Car / Van'}). Awaiting Finance verification.`
     );
@@ -201,6 +297,158 @@ export const CartDrawer: React.FC = () => {
 
               {/* Corporate Bank Transfer Checkout */}
               <form onSubmit={handleCheckoutSubmit} className="space-y-3 rounded-xl border border-line bg-surface p-4 text-xs">
+                {/* Delivery Address Section (Temu / AliExpress style) */}
+                <div className="space-y-2.5 border-b border-line pb-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                      <MapPin className="h-3.5 w-3.5 text-brand" />
+                      Delivery Address
+                    </span>
+                    {savedAddress && !isEditingAddress ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEditingAddress(true);
+                          setAddressError(null);
+                        }}
+                        className="font-semibold text-brand hover:underline"
+                      >
+                        Change
+                      </button>
+                    ) : savedAddress && isEditingAddress ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEditingAddress(false);
+                          setAddressDraft(savedAddress);
+                          setSelectedState(savedAddress.state);
+                          if (!hubStates.includes(savedAddress.state) && preferHubPickup) {
+                            setPreferHubPickup(false);
+                          }
+                          setAddressError(null);
+                        }}
+                        className="font-semibold text-brand hover:underline"
+                      >
+                        Use saved address
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {savedAddress && !isEditingAddress ? (
+                    <div className="space-y-2 rounded-lg border border-line bg-surface-soft p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-ink">{savedAddress.fullName}</span>
+                        <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-semibold text-brand">
+                          Saved Profile Address
+                        </span>
+                      </div>
+                      <p className="text-ink-muted">{savedAddress.phone}</p>
+                      <p className="text-ink">
+                        {savedAddress.streetAddress}, {savedAddress.city}, {savedAddress.state}
+                      </p>
+
+                      <label className="flex cursor-pointer items-center gap-2 pt-1 font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={confirmSavedAddress}
+                          onChange={(e) => {
+                            setConfirmSavedAddress(e.target.checked);
+                            setAddressError(null);
+                          }}
+                          className="accent-brand"
+                        />
+                        Confirm delivery to this address
+                      </label>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          required
+                          value={addressDraft.fullName}
+                          onChange={(e) =>
+                            setAddressDraft((prev) => ({ ...prev, fullName: e.target.value }))
+                          }
+                          placeholder="Recipient full name"
+                          className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+                        />
+                        <input
+                          type="tel"
+                          required
+                          value={addressDraft.phone}
+                          onChange={(e) =>
+                            setAddressDraft((prev) => ({ ...prev, phone: e.target.value }))
+                          }
+                          placeholder="Phone number"
+                          className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+                        />
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <select
+                          aria-label="Delivery state"
+                          value={addressDraft.state}
+                          onChange={(e) => handleStateSelection(e.target.value)}
+                          className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+                        >
+                          {ALL_NIGERIA_STATES.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          required
+                          value={addressDraft.city}
+                          onChange={(e) =>
+                            setAddressDraft((prev) => ({ ...prev, city: e.target.value }))
+                          }
+                          placeholder="City / LGA (e.g. Yaba)"
+                          className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        value={addressDraft.streetAddress}
+                        onChange={(e) =>
+                          setAddressDraft((prev) => ({ ...prev, streetAddress: e.target.value }))
+                        }
+                        placeholder="Street address & nearest landmark"
+                        className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+                      />
+                      <label className="flex cursor-pointer items-center gap-2 text-ink-muted">
+                        <input
+                          type="checkbox"
+                          checked={saveAsDefault}
+                          onChange={(e) => setSaveAsDefault(e.target.checked)}
+                          className="accent-brand"
+                        />
+                        Save as my default delivery address
+                      </label>
+                    </div>
+                  )}
+
+                  {supportsHubPickup && (
+                    <label className="flex cursor-pointer items-center gap-2 text-ink-muted">
+                      <input
+                        type="checkbox"
+                        checked={preferHubPickup}
+                        onChange={(e) => setPreferHubPickup(e.target.checked)}
+                        className="accent-brand"
+                      />
+                      Use BesideMall Hub Pickup in {activeAddressState} (₦0 delivery)
+                    </label>
+                  )}
+
+                  {addressError && (
+                    <p className="rounded-md bg-red-500/10 px-2.5 py-1.5 text-[11px] font-medium text-red-600">
+                      {addressError}
+                    </p>
+                  )}
+                </div>
+
                 <p className="font-semibold text-ink">Direct Corporate Bank Transfer</p>
                 {activeBanks.length === 0 ? (
                   <p className="text-ink-muted">

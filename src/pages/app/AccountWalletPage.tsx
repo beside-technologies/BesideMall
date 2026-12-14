@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { MapPin } from 'lucide-react';
 import { formatNairaFromKobo, formatWeightFromGrams } from '../../lib/money.ts';
+import { ALL_NIGERIA_STATES } from '../../lib/catalogData.ts';
+import {
+  isValidDeliveryAddress,
+  loadSavedDeliveryAddress,
+  saveDeliveryAddress,
+  type SavedDeliveryAddress,
+} from '../../lib/address.ts';
 import { useSettings } from '../../context/SettingsContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase.ts';
@@ -17,8 +25,18 @@ interface AccountOrderSummary {
 }
 
 export const AccountWalletPage: React.FC = () => {
-  const { installmentSettings } = useSettings();
+  const { installmentSettings, selectedState, setSelectedState } = useSettings();
   const { user } = useAuth();
+
+  const [addressForm, setAddressForm] = useState<SavedDeliveryAddress>({
+    fullName: '',
+    phone: '',
+    state: selectedState || 'Lagos',
+    city: '',
+    streetAddress: '',
+  });
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [addressNotice, setAddressNotice] = useState<string | null>(null);
 
   const demoOrders: AccountOrderSummary[] = [
     {
@@ -104,6 +122,37 @@ export const AccountWalletPage: React.FC = () => {
     };
   }, [user]);
 
+  useEffect(() => {
+    let active = true;
+    async function hydrateDefaultAddress() {
+      const saved = await loadSavedDeliveryAddress(user?.id);
+      if (!active || !saved) return;
+      setAddressForm(saved);
+    }
+    void hydrateDefaultAddress();
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  const handleSaveDefaultAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isValidDeliveryAddress(addressForm)) {
+      setAddressNotice('Please complete full name, phone, state, city/LGA, and street address.');
+      return;
+    }
+    setSavingAddress(true);
+    setAddressNotice(null);
+    const res = await saveDeliveryAddress(addressForm, user?.id);
+    setSelectedState(addressForm.state);
+    setSavingAddress(false);
+    setAddressNotice(
+      res.ok
+        ? 'Default delivery address saved. Future checkouts will pre-fill it for quick confirmation.'
+        : `Saved locally (${res.error ?? 'sign in to sync across devices'}).`
+    );
+  };
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
       <h1 className="text-2xl font-bold text-ink">My Orders &amp; BesideMall Wallet</h1>
@@ -112,21 +161,104 @@ export const AccountWalletPage: React.FC = () => {
       </p>
 
       <div className="mt-6 grid gap-6 md:grid-cols-12">
-        {/* Wallet Card */}
-        <div className="rounded-2xl border border-line bg-surface p-5 md:col-span-5">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-              BesideMall Wallet
+        {/* Left column: Wallet + Default Delivery Address */}
+        <div className="space-y-6 md:col-span-5">
+          {/* Wallet Card */}
+          <div className="rounded-2xl border border-line bg-surface p-5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                BesideMall Wallet
+              </p>
+              <span className="rounded-full bg-surface-alt px-2.5 py-0.5 text-[11px] font-semibold text-brand">
+                Coming Soon
+              </span>
+            </div>
+            <p className="mt-3 text-lg font-bold text-ink">Wallet Coming Soon</p>
+            <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+              Direct wallet top-ups and credits are launching soon. For now, pay cleanly via bank
+              transfer, Lock &amp; Pay instalments, Group Buy pools, or Pay For Me links.
             </p>
-            <span className="rounded-full bg-surface-alt px-2.5 py-0.5 text-[11px] font-semibold text-brand">
-              Coming Soon
-            </span>
           </div>
-          <p className="mt-3 text-lg font-bold text-ink">Wallet Coming Soon</p>
-          <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-            Direct wallet top-ups and credits are launching soon. For now, pay cleanly via bank
-            transfer, Lock &amp; Pay instalments, Group Buy pools, or Pay For Me links.
-          </p>
+
+          {/* Default Delivery Address Card */}
+          <form
+            onSubmit={handleSaveDefaultAddress}
+            className="space-y-3 rounded-2xl border border-line bg-surface p-5 text-xs"
+          >
+            <div className="flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-brand" />
+              <h2 className="text-sm font-bold text-ink">Default Delivery Address</h2>
+            </div>
+            <p className="text-ink-muted">
+              Save your regular address here so checkout pulls it automatically for one-tap
+              confirmation.
+            </p>
+
+            <input
+              type="text"
+              required
+              value={addressForm.fullName}
+              onChange={(e) =>
+                setAddressForm((prev) => ({ ...prev, fullName: e.target.value }))
+              }
+              placeholder="Recipient full name"
+              className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+            />
+            <input
+              type="tel"
+              required
+              value={addressForm.phone}
+              onChange={(e) => setAddressForm((prev) => ({ ...prev, phone: e.target.value }))}
+              placeholder="Phone number"
+              className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+            />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <select
+                aria-label="Default delivery state"
+                value={addressForm.state}
+                onChange={(e) => setAddressForm((prev) => ({ ...prev, state: e.target.value }))}
+                className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+              >
+                {ALL_NIGERIA_STATES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                required
+                value={addressForm.city}
+                onChange={(e) => setAddressForm((prev) => ({ ...prev, city: e.target.value }))}
+                placeholder="City / LGA"
+                className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+              />
+            </div>
+            <input
+              type="text"
+              required
+              value={addressForm.streetAddress}
+              onChange={(e) =>
+                setAddressForm((prev) => ({ ...prev, streetAddress: e.target.value }))
+              }
+              placeholder="Street address & nearest landmark"
+              className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+            />
+
+            <button
+              type="submit"
+              disabled={savingAddress}
+              className="w-full rounded-brand bg-brand px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:opacity-60"
+            >
+              {savingAddress ? 'Saving Address...' : 'Save Default Address'}
+            </button>
+
+            {addressNotice && (
+              <p className="rounded-lg bg-surface-soft px-3 py-2 text-[11px] text-ink-muted">
+                {addressNotice}
+              </p>
+            )}
+          </form>
         </div>
 
         {/* Orders */}

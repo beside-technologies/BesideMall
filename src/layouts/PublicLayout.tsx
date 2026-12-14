@@ -1,18 +1,14 @@
 import React, { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { MapPin, Search, ShoppingBag } from 'lucide-react';
+import { Search, ShoppingBag } from 'lucide-react';
 import { BrandLogo } from '../components/ui/BrandLogo.tsx';
 import { ThemeSwitcher } from '../components/ui/ThemeSwitcher.tsx';
 import { CartDrawer } from '../components/store/CartDrawer.tsx';
-import { ALL_NIGERIA_STATES } from '../lib/catalogData.ts';
-import { useSettings } from '../context/SettingsContext.tsx';
 import { useCart } from '../context/CartContext.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
-import { formatNairaFromKobo, formatWeightFromGrams } from '../lib/money.ts';
+import { formatWeightFromGrams } from '../lib/money.ts';
 
 export const PublicLayout: React.FC = () => {
-  const { selectedState, setSelectedState, activeZone, preferHubPickup, setPreferHubPickup } =
-    useSettings();
   const { totalUnits, totalWeightGrams, setDrawerOpen } = useCart();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -31,49 +27,6 @@ export const PublicLayout: React.FC = () => {
 
   return (
     <div className="flex min-h-screen flex-col bg-bg text-ink">
-      {/* Quiet Delivery Bar */}
-      <div className="border-b border-line bg-surface-soft px-4 py-2 text-xs text-ink-muted">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 text-brand" />
-            <span>
-              Delivering across 36 states + FCT. Active destination:{' '}
-              <strong className="font-semibold text-ink">{selectedState}</strong> ({activeZone.name},{' '}
-              <span className="tabular-naira">
-                {activeZone.baseFeeKobo === 0
-                  ? '₦0 pickup'
-                  : `${formatNairaFromKobo(activeZone.baseFeeKobo)} base`}
-              </span>
-              )
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
-              <input
-                type="checkbox"
-                checked={preferHubPickup}
-                onChange={(e) => setPreferHubPickup(e.target.checked)}
-                className="accent-brand"
-              />
-              Hub Pickup (₦0)
-            </label>
-            <select
-              aria-label="Select delivery state"
-              value={selectedState}
-              onChange={(e) => setSelectedState(e.target.value)}
-              className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink focus:border-brand focus:outline-none"
-            >
-              {ALL_NIGERIA_STATES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </div>
-
       {/* Main Clean Grocery Header */}
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5">
@@ -105,8 +58,8 @@ export const PublicLayout: React.FC = () => {
             <NavLink to="/join" className={navLinkClass}>
               Join
             </NavLink>
-            <NavLink to="/credit" className={navLinkClass}>
-              Credit
+            <NavLink to="/finance" className={navLinkClass}>
+              Finance
             </NavLink>
           </nav>
 
@@ -187,8 +140,8 @@ export const PublicLayout: React.FC = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/credit" className="hover:text-ink">
-                  BesideMall Business Credit (B2B Loans)
+                <Link to="/finance" className="hover:text-ink">
+                  BesideMall Finance (Stock &amp; Trade Finance)
                 </Link>
               </li>
               <li>
@@ -228,7 +181,7 @@ export const PublicLayout: React.FC = () => {
               </li>
               <li>
                 <Link to="/legal/terms" className="hover:text-ink">
-                  Terms of Service &amp; B2B Credit
+                  Terms of Service &amp; Trade Finance
                 </Link>
               </li>
               <li>

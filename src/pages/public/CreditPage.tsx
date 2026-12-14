@@ -120,7 +120,7 @@ export const CreditPage: React.FC = () => {
     return (
       <div className="mx-auto max-w-4xl px-4 py-12">
         <div className="rounded-2xl border border-line bg-surface p-8 text-center">
-          <h1 className="text-2xl font-bold text-ink">BesideMall Credit is Paused</h1>
+          <h1 className="text-2xl font-bold text-ink">BesideMall Finance is Paused</h1>
           <p className="mt-2 text-sm text-ink-muted">
             New B2B financing applications are temporarily paused by administration.
           </p>
@@ -141,7 +141,7 @@ export const CreditPage: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
         <div className="max-w-3xl">
           <p className="text-xs font-semibold uppercase tracking-wide text-brand">
-            BesideMall Credit · B2B Supply &amp; Farm Working Capital
+            BesideMall Finance · B2B Supply &amp; Farm Working Capital
           </p>
           <h1 className="mt-1 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
             Working Capital for Restaurants, Traders &amp; Farmers
@@ -333,7 +333,7 @@ export const CreditPage: React.FC = () => {
                     Business Credit Application Submitted ({submittedRef})
                   </h3>
                   <p className="mt-1 text-sm text-ink-muted">
-                    Our BesideMall Credit Desk will review your business metrics and forward the
+                    Our BesideMall Finance Desk will review your business metrics and forward the
                     file to <strong>{creditSettings.partnerLenderName}</strong> for disbursement to{' '}
                     <strong>
                       {bankName} ({accountNumber})

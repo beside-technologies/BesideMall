@@ -107,7 +107,7 @@ export const AdminLayout: React.FC = () => {
             <NavLink to="/admin/credit" className={navItemClass}>
               <span className="flex items-center gap-2.5">
                 <Landmark className="h-4 w-4" />
-                BesideMall Credit
+                BesideMall Finance
               </span>
               {pendingCreditCount > 0 && (
                 <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">

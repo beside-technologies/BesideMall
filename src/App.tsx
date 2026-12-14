@@ -65,7 +65,8 @@ export const App: React.FC = () => (
                     <Route path="/pay-for-me/:code" element={<PayForMePage />} />
                     <Route path="/store/:vendorSlug" element={<VendorStorePage />} />
                     <Route path="/join" element={<OnboardingPage />} />
-                    <Route path="/credit" element={<CreditPage />} />
+                    <Route path="/finance" element={<CreditPage />} />
+                    <Route path="/credit" element={<Navigate to="/finance" replace />} />
                     <Route path="/legal" element={<Navigate to="/legal/privacy" replace />} />
                     <Route path="/legal/:docType" element={<LegalPage />} />
                     <Route path="/sell" element={<Navigate to="/join?role=trader" replace />} />
