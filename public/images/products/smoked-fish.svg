@@ -1,0 +1,15 @@
+<svg width="800" height="600" viewBox="0 0 800 600" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="800" height="600" fill="#F4F2ED"/>
+  <ellipse cx="400" cy="488" rx="220" ry="26" fill="#E4E0D6"/>
+  <!-- Hygienic vacuum-sealed clear nylon tray pack -->
+  <rect x="200" y="135" width="400" height="335" rx="26" fill="#FFFFFF" stroke="#D4CFC4" stroke-width="5"/>
+  <rect x="226" y="162" width="348" height="225" rx="18" fill="#F7F3EA" stroke="#E2DCD0" stroke-width="3"/>
+  <!-- Stylized kiln-dried smoked fish & stockfish cuts -->
+  <path d="M270 250C315 215 395 215 445 250C405 288 315 288 270 250Z" fill="#78350F"/>
+  <path d="M440 250L482 225V275L440 250Z" fill="#92400E"/>
+  <path d="M315 325C365 292 445 292 495 325C445 362 365 362 315 325Z" fill="#B45309"/>
+  <path d="M490 325L530 302V348L490 325Z" fill="#D97706"/>
+  <!-- Clean weight seal -->
+  <rect x="330" y="405" width="140" height="44" rx="10" fill="#0F3D3E"/>
+  <text x="400" y="434" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="20" font-weight="700">2 KG SEALED</text>
+</svg>

@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+[data-theme='light'] {
+  /* Calm 60-30-10 Grocery Palette: Warm Alabaster, Pure White, Deep Pine, Subtle Terracotta */
+  --bg-rgb: 249 248 246;
+  --surface-rgb: 255 255 255;
+  --surface-soft-rgb: 243 241 236;
+  --surface-subtle-rgb: 235 232 225;
+  --ink-rgb: 28 25 23;
+  --ink-muted-rgb: 107 102 96;
+  --border-rgb: 230 228 223;
+  --border-strong-rgb: 210 207 200;
+
+  --brand-rgb: 15 61 62;
+  --brand-hover-rgb: 10 43 44;
+  --brand-ink-rgb: 255 255 255;
+  --accent-rgb: 234 88 12;
+  --accent-hover-rgb: 194 65 12;
+  --emerald-rgb: 15 118 110;
+  --emerald-soft-rgb: 240 253 250;
+  --tint-rgb: 255 247 237;
+}
+
+[data-theme='dark'] {
+  --bg-rgb: 14 26 26;
+  --surface-rgb: 20 36 36;
+  --surface-soft-rgb: 26 46 46;
+  --surface-subtle-rgb: 34 58 58;
+  --ink-rgb: 245 244 240;
+  --ink-muted-rgb: 168 179 178;
+  --border-rgb: 38 64 64;
+  --border-strong-rgb: 54 88 88;
+
+  --brand-rgb: 20 184 166;
+  --brand-hover-rgb: 13 148 136;
+  --brand-ink-rgb: 14 26 26;
+  --accent-rgb: 251 146 60;
+  --accent-hover-rgb: 234 88 12;
+  --emerald-rgb: 45 212 191;
+  --emerald-soft-rgb: 19 52 50;
+  --tint-rgb: 44 28 20;
+}
+
+@layer base {
+  body {
+    @apply bg-bg text-ink font-sans;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-sans tracking-tight;
+  }
+}
+
+.tabular-naira {
+  font-variant-numeric: tabular-nums;
+}

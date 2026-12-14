@@ -1,0 +1,15 @@
+<svg width="800" height="600" viewBox="0 0 800 600" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="800" height="600" fill="#F4F2ED"/>
+  <ellipse cx="400" cy="492" rx="230" ry="26" fill="#E4E0D6"/>
+  <!-- Deep Pine Hamper Gift Box -->
+  <rect x="200" y="220" width="400" height="255" rx="18" fill="#0F3D3E"/>
+  <rect x="184" y="185" width="432" height="58" rx="12" fill="#134E4F"/>
+  <!-- Warm Terracotta Gift Ribbon -->
+  <rect x="378" y="185" width="44" height="290" fill="#EA580C"/>
+  <path d="M400 185C370 135 315 142 325 182C335 198 375 192 400 185Z" fill="#EA580C"/>
+  <path d="M400 185C430 135 485 142 475 182C465 198 425 192 400 185Z" fill="#FB923C"/>
+  <!-- Clean Gift Tag (price-hidden) -->
+  <rect x="445" y="295" width="120" height="66" rx="10" fill="#FAF9F6"/>
+  <text x="505" y="324" text-anchor="middle" fill="#0F3D3E" font-family="system-ui, sans-serif" font-size="14" font-weight="700">GIFT DROP</text>
+  <text x="505" y="344" text-anchor="middle" fill="#6B6660" font-family="system-ui, sans-serif" font-size="12" font-weight="600">8-ITEM BOX</text>
+</svg>

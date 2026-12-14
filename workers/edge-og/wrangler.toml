@@ -1,0 +1,9 @@
+name = "besidemall-edge-og"
+main = "src/index.ts"
+compatibility_date = "2026-12-14"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true

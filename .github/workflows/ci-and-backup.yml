@@ -1,0 +1,43 @@
+name: BesideMall CI & Nightly Backup
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 2 * * *'
+
+jobs:
+  verify:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run build
+
+  nightly_db_backup:
+    if: github.event_name == 'schedule' && secrets.SUPABASE_DB_SESSION_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client gnupg
+      - name: Dump & Encrypt Supabase Database
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_SESSION_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          pg_dump -Fc "$DB_URL" -f backup.dump
+          gpg --batch --yes --passphrase "$PASSPHRASE" -c backup.dump
+      - uses: actions/upload-artifact@v4
+        with:
+          name: besidemall-nightly-db-backup
+          path: backup.dump.gpg
+          retention-days: 14

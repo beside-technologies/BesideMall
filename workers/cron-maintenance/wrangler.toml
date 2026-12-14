@@ -1,0 +1,13 @@
+name = "besidemall-cron-maintenance"
+main = "src/index.ts"
+compatibility_date = "2026-12-14"
+
+[triggers]
+# Every 15 minutes: release expired holds, auto-convert missed Lock & Pay plans, keep Supabase active
+crons = ["*/15 * * * *"]
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true

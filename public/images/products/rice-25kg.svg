@@ -1,0 +1,28 @@
+<svg width="800" height="600" viewBox="0 0 800 600" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="800" height="600" fill="#F4F2ED"/>
+  <ellipse cx="400" cy="495" rx="200" ry="28" fill="#E4E0D6"/>
+  <!-- Neat sealed kraft & clear-window rice sack -->
+  <path d="M250 140C250 120 266 105 286 105H514C534 105 550 120 550 140L572 455C574 475 558 492 538 492H262C242 492 226 475 228 455L250 140Z" fill="#E8DFCF" stroke="#CBBFA8" stroke-width="4"/>
+  <!-- Top stitched heat seal -->
+  <path d="M248 145H552" stroke="#B7A98F" stroke-width="4" stroke-dasharray="10 8"/>
+  <rect x="275" y="105" width="250" height="22" rx="6" fill="#D9CEBA"/>
+  <!-- Clear nylon window revealing clean parboiled grains -->
+  <rect x="295" y="210" width="210" height="165" rx="18" fill="#FCF9F2" stroke="#D5CBB7" stroke-width="3"/>
+  <g fill="#E6DEC8">
+    <ellipse cx="335" cy="245" rx="9" ry="4" transform="rotate(-18 335 245)"/>
+    <ellipse cx="370" cy="252" rx="9" ry="4" transform="rotate(24 370 252)"/>
+    <ellipse cx="410" cy="242" rx="9" ry="4" transform="rotate(-10 410 242)"/>
+    <ellipse cx="452" cy="255" rx="9" ry="4" transform="rotate(35 452 255)"/>
+    <ellipse cx="348" cy="285" rx="9" ry="4" transform="rotate(14 348 285)"/>
+    <ellipse cx="395" cy="292" rx="9" ry="4" transform="rotate(-25 395 292)"/>
+    <ellipse cx="438" cy="288" rx="9" ry="4" transform="rotate(19 438 288)"/>
+    <ellipse cx="468" cy="308" rx="9" ry="4" transform="rotate(-12 468 308)"/>
+    <ellipse cx="332" cy="328" rx="9" ry="4" transform="rotate(28 332 328)"/>
+    <ellipse cx="376" cy="336" rx="9" ry="4" transform="rotate(-16 376 336)"/>
+    <ellipse cx="422" cy="332" rx="9" ry="4" transform="rotate(11 422 332)"/>
+    <ellipse cx="462" cy="342" rx="9" ry="4" transform="rotate(-30 462 342)"/>
+  </g>
+  <!-- Clean weight seal badge -->
+  <rect x="335" y="405" width="130" height="44" rx="10" fill="#0F3D3E"/>
+  <text x="400" y="434" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="22" font-weight="700">25 KG</text>
+</svg>

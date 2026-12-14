@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+dist-ssr/
+*.local
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Wrangler & Cloudflare local state
+.wrangler/
+
+# Private documentation, brand assets, PRDs, and generated episode videos
+private_docs/
+*.pdf
+*.mp4
+*.webm
+*.mov
+*.wav
+
+# Test & video capture outputs
+test-results/
+playwright-report/
+coverage/
+*.log
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
