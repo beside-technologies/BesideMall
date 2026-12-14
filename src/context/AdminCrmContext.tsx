@@ -762,18 +762,33 @@ const AdminCrmContext = createContext<AdminCrmContextValue | undefined>(undefine
 
 export const AdminCrmProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { platformSettings } = useSettings();
-  const [clients, setClients] = useState<CrmClientRecord[]>(INITIAL_CLIENTS);
-  const [vendors, setVendors] = useState<CrmVendorRecord[]>(INITIAL_VENDORS);
-  const [applications, setApplications] =
-    useState<OnboardingApplicationRecord[]>(INITIAL_APPLICATIONS);
-  const [notifications, setNotifications] =
-    useState<PlatformNotificationItem[]>(INITIAL_NOTIFICATIONS);
-  const [supportThreads, setSupportThreads] = useState<SupportThreadItem[]>(INITIAL_THREADS);
-  const [campaigns, setCampaigns] = useState<MarketingCampaignItem[]>(INITIAL_CAMPAIGNS);
-  const [staffMembers, setStaffMembers] = useState<StaffMemberRecord[]>(INITIAL_STAFF);
-  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>(INITIAL_AUDIT_LOGS);
-  const [makerCheckerQueue, setMakerCheckerQueue] =
-    useState<MakerCheckerApprovalItem[]>(INITIAL_MAKER_CHECKER);
+  const [clients, setClients] = useState<CrmClientRecord[]>(
+    isSupabaseConfigured ? [] : INITIAL_CLIENTS
+  );
+  const [vendors, setVendors] = useState<CrmVendorRecord[]>(
+    isSupabaseConfigured ? [] : INITIAL_VENDORS
+  );
+  const [applications, setApplications] = useState<OnboardingApplicationRecord[]>(
+    isSupabaseConfigured ? [] : INITIAL_APPLICATIONS
+  );
+  const [notifications, setNotifications] = useState<PlatformNotificationItem[]>(
+    isSupabaseConfigured ? [] : INITIAL_NOTIFICATIONS
+  );
+  const [supportThreads, setSupportThreads] = useState<SupportThreadItem[]>(
+    isSupabaseConfigured ? [] : INITIAL_THREADS
+  );
+  const [campaigns, setCampaigns] = useState<MarketingCampaignItem[]>(
+    isSupabaseConfigured ? [] : INITIAL_CAMPAIGNS
+  );
+  const [staffMembers, setStaffMembers] = useState<StaffMemberRecord[]>(
+    isSupabaseConfigured ? [] : INITIAL_STAFF
+  );
+  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>(
+    isSupabaseConfigured ? [] : INITIAL_AUDIT_LOGS
+  );
+  const [makerCheckerQueue, setMakerCheckerQueue] = useState<MakerCheckerApprovalItem[]>(
+    isSupabaseConfigured ? [] : INITIAL_MAKER_CHECKER
+  );
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;

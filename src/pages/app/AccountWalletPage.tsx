@@ -1,12 +1,26 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatNairaFromKobo, formatWeightFromGrams } from '../../lib/money.ts';
 import { useSettings } from '../../context/SettingsContext.tsx';
+import { useAuth } from '../../context/AuthContext.tsx';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase.ts';
+import { reportError } from '../../lib/telemetry.ts';
+
+interface AccountOrderSummary {
+  orderNumber: string;
+  title: string;
+  weightGrams: number;
+  mode: string;
+  paidKobo: number;
+  balanceKobo: number;
+  status: string;
+}
 
 export const AccountWalletPage: React.FC = () => {
   const { installmentSettings } = useSettings();
+  const { user } = useAuth();
 
-  const activeOrders = [
+  const demoOrders: AccountOrderSummary[] = [
     {
       orderNumber: 'BM-884102',
       title: 'Stone-Free Parboiled Local Rice (25 kg)',
@@ -26,6 +40,69 @@ export const AccountWalletPage: React.FC = () => {
       status: 'Surprise link unclaimed — share /gift/BM-GIFT-3310',
     },
   ];
+
+  const [activeOrders, setActiveOrders] = useState<AccountOrderSummary[]>(
+    isSupabaseConfigured ? [] : demoOrders
+  );
+  const [loadingOrders, setLoadingOrders] = useState<boolean>(
+    Boolean(isSupabaseConfigured && user)
+  );
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !user) {
+      if (isSupabaseConfigured) {
+        setActiveOrders([]);
+      }
+      setLoadingOrders(false);
+      return;
+    }
+
+    let active = true;
+    setLoadingOrders(true);
+
+    async function loadUserOrders() {
+      if (!supabase || !user) return;
+      try {
+        const { data, error } = await supabase
+          .from('orders')
+          .select('order_number, order_mode, total_weight_grams, paid_kobo, total_kobo, status')
+          .eq('buyer_user_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(25);
+
+        if (error) {
+          reportError(error, { area: 'account', action: 'load_user_orders' });
+          return;
+        }
+        if (active && data) {
+          setActiveOrders(
+            data.map((row: Record<string, unknown>) => {
+              const total = Number(row.total_kobo ?? 0);
+              const paid = Number(row.paid_kobo ?? 0);
+              return {
+                orderNumber: String(row.order_number),
+                title: `BesideMall Order ${String(row.order_number)}`,
+                weightGrams: Number(row.total_weight_grams ?? 0),
+                mode: String(row.order_mode ?? 'standard').replace(/_/g, ' '),
+                paidKobo: paid,
+                balanceKobo: Math.max(0, total - paid),
+                status: String(row.status ?? 'awaiting_payment').replace(/_/g, ' '),
+              };
+            })
+          );
+        }
+      } catch (err) {
+        reportError(err, { area: 'account', action: 'load_user_orders_exception' });
+      } finally {
+        if (active) setLoadingOrders(false);
+      }
+    }
+
+    void loadUserOrders();
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
@@ -54,44 +131,75 @@ export const AccountWalletPage: React.FC = () => {
 
         {/* Orders */}
         <div className="space-y-4 md:col-span-7">
-          {activeOrders.map((ord) => (
-            <div key={ord.orderNumber} className="rounded-xl border border-line bg-surface p-5 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-ink">
-                  {ord.orderNumber} &mdash; {ord.mode}
-                </span>
-                <span className="rounded-md bg-surface-soft px-2.5 py-1 font-medium text-ink">
-                  {formatWeightFromGrams(ord.weightGrams)}
-                </span>
-              </div>
-              <p className="mt-1.5 text-sm font-bold text-ink">{ord.title}</p>
-              <p className="mt-1 text-ink-muted">{ord.status}</p>
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                <span>
-                  Paid: <strong className="tabular-naira">{formatNairaFromKobo(ord.paidKobo)}</strong>
-                  {ord.balanceKobo > 0 && (
-                    <>
-                      {' '}
-                      | Balance:{' '}
-                      <strong className="tabular-naira text-accent">
-                        {formatNairaFromKobo(ord.balanceKobo)}
-                      </strong>
-                    </>
-                  )}
-                </span>
-                {ord.mode === 'Gift Drop' ? (
-                  <Link to="/gift/BM-GIFT-3310" className="font-semibold text-brand hover:underline">
-                    Open Claim Link
-                  </Link>
-                ) : (
-                  <Link to="/catalog" className="font-semibold text-brand hover:underline">
-                    Settle Balance
+          {loadingOrders ? (
+            <div className="rounded-xl border border-line bg-surface p-6 text-xs text-ink-muted">
+              Loading your orders...
+            </div>
+          ) : activeOrders.length === 0 ? (
+            <div className="rounded-xl border border-line bg-surface p-6 text-xs text-ink-muted">
+              <p className="font-semibold text-ink">No orders yet</p>
+              <p className="mt-1">
+                {isSupabaseConfigured && !user
+                  ? 'Sign in to view your live BesideMall orders, Lock & Pay schedules, and Gift Drops.'
+                  : 'Your placed foodstuff orders and active Lock & Pay balances will appear here.'}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {isSupabaseConfigured && !user && (
+                  <Link
+                    to="/auth"
+                    className="rounded-brand bg-brand px-4 py-2 font-semibold text-white hover:bg-brand-hover"
+                  >
+                    Sign In
                   </Link>
                 )}
+                <Link
+                  to="/catalog"
+                  className="rounded-brand border border-line px-4 py-2 font-semibold text-ink hover:bg-surface-alt"
+                >
+                  Browse Foodstuff Catalog
+                </Link>
               </div>
             </div>
-          ))}
+          ) : (
+            activeOrders.map((ord) => (
+              <div
+                key={ord.orderNumber}
+                className="rounded-xl border border-line bg-surface p-5 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-ink">
+                    {ord.orderNumber} &mdash; {ord.mode}
+                  </span>
+                  <span className="rounded-md bg-surface-soft px-2.5 py-1 font-medium text-ink">
+                    {formatWeightFromGrams(ord.weightGrams)}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-sm font-bold text-ink">{ord.title}</p>
+                <p className="mt-1 text-ink-muted">{ord.status}</p>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                  <span>
+                    Paid:{' '}
+                    <strong className="tabular-naira">
+                      {formatNairaFromKobo(ord.paidKobo)}
+                    </strong>
+                    {ord.balanceKobo > 0 && (
+                      <>
+                        {' '}
+                        | Balance:{' '}
+                        <strong className="tabular-naira text-accent">
+                          {formatNairaFromKobo(ord.balanceKobo)}
+                        </strong>
+                      </>
+                    )}
+                  </span>
+                  <Link to="/catalog" className="font-semibold text-brand hover:underline">
+                    Browse Catalog
+                  </Link>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

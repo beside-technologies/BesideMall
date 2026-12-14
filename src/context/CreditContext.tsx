@@ -201,7 +201,7 @@ export const CreditProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [creditSettings, setCreditSettings] =
     useState<CreditSettings>(INITIAL_CREDIT_SETTINGS);
   const [applications, setApplications] = useState<BusinessCreditApplication[]>(
-    INITIAL_CREDIT_APPLICATIONS
+    isSupabaseConfigured ? [] : INITIAL_CREDIT_APPLICATIONS
   );
 
   useEffect(() => {

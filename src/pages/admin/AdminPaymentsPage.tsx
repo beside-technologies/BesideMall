@@ -57,7 +57,9 @@ const INITIAL_TRANSFERS: PendingTransfer[] = [
 ];
 
 export const AdminPaymentsPage: React.FC = () => {
-  const [transfers, setTransfers] = useState<PendingTransfer[]>(INITIAL_TRANSFERS);
+  const [transfers, setTransfers] = useState<PendingTransfer[]>(
+    isSupabaseConfigured ? [] : INITIAL_TRANSFERS
+  );
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -186,7 +188,12 @@ export const AdminPaymentsPage: React.FC = () => {
       )}
 
       <div className="mt-6 space-y-3">
-        {transfers.map((tr) => {
+        {transfers.length === 0 ? (
+          <div className="rounded-xl border border-line bg-surface p-6 text-center text-xs text-ink-muted">
+            No bank transfer proofs awaiting verification right now.
+          </div>
+        ) : (
+          transfers.map((tr) => {
           const dupCheck = detectDuplicateBankSessionId(activeSessionIds, tr.bankSessionId);
           return (
           <div
@@ -244,7 +251,8 @@ export const AdminPaymentsPage: React.FC = () => {
             </div>
           </div>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );
