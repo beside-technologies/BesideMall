@@ -541,7 +541,7 @@ export const OnboardingPage: React.FC = () => {
                 </>
               )}
 
-              <TurnstileWidget onVerify={setTurnstileToken} />
+              <TurnstileWidget action="partner_onboarding" onVerify={setTurnstileToken} />
 
               <label className="flex items-start gap-2.5 rounded-xl border border-line bg-bg p-3.5 text-xs text-ink-muted">
                 <input type="checkbox" required className="mt-0.5" />

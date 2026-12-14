@@ -8,10 +8,13 @@ declare global {
         container: HTMLElement,
         options: {
           sitekey: string;
+          action?: string;
           callback: (token: string) => void;
           'expired-callback'?: () => void;
+          'error-callback'?: () => void;
         }
       ) => string;
+      reset?: (widgetId: string) => void;
       remove?: (widgetId: string) => void;
     };
   }
@@ -19,14 +22,21 @@ declare global {
 
 interface TurnstileWidgetProps {
   onVerify: (token: string) => void;
+  action?: string;
+  resetKey?: number;
 }
 
 const TURNSTILE_SITE_KEY = (
   import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined
 )?.trim();
 
-export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({ onVerify }) => {
+export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
+  onVerify,
+  action,
+  resetKey = 0,
+}) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const widgetIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (!TURNSTILE_SITE_KEY) {
@@ -34,20 +44,22 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({ onVerify }) =>
       return;
     }
 
-    let widgetId: string | undefined;
+    let existingScript: Element | null = null;
     const mountWidget = () => {
-      if (containerRef.current && window.turnstile && !widgetId) {
-        widgetId = window.turnstile.render(containerRef.current, {
+      if (containerRef.current && window.turnstile && !widgetIdRef.current) {
+        widgetIdRef.current = window.turnstile.render(containerRef.current, {
           sitekey: TURNSTILE_SITE_KEY,
+          ...(action ? { action } : {}),
           callback: (token: string) => onVerify(token),
           'expired-callback': () => onVerify(''),
+          'error-callback': () => onVerify(''),
         });
       }
     };
 
     if (!window.turnstile) {
-      const existing = document.querySelector('script[data-bm-turnstile="true"]');
-      if (!existing) {
+      existingScript = document.querySelector('script[data-bm-turnstile="true"]');
+      if (!existingScript) {
         const script = document.createElement('script');
         script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
         script.async = true;
@@ -56,18 +68,30 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({ onVerify }) =>
         script.onload = mountWidget;
         document.head.appendChild(script);
       } else {
-        existing.addEventListener('load', mountWidget);
+        existingScript.addEventListener('load', mountWidget);
       }
     } else {
       mountWidget();
     }
 
     return () => {
-      if (widgetId && window.turnstile?.remove) {
-        window.turnstile.remove(widgetId);
+      if (existingScript) {
+        existingScript.removeEventListener('load', mountWidget);
       }
+      if (widgetIdRef.current && window.turnstile?.remove) {
+        window.turnstile.remove(widgetIdRef.current);
+      }
+      widgetIdRef.current = undefined;
     };
-  }, [onVerify]);
+  }, [action, onVerify]);
+
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY || resetKey <= 0) return;
+    if (widgetIdRef.current && window.turnstile?.reset) {
+      window.turnstile.reset(widgetIdRef.current);
+      onVerify('');
+    }
+  }, [resetKey, onVerify]);
 
   if (!TURNSTILE_SITE_KEY) {
     return (

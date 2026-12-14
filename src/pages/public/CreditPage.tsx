@@ -576,7 +576,7 @@ export const CreditPage: React.FC = () => {
                 </label>
               </div>
 
-              <TurnstileWidget onVerify={setTurnstileToken} />
+              <TurnstileWidget action="credit_application" onVerify={setTurnstileToken} />
 
               <label className="flex items-start gap-2.5 rounded-xl border border-line bg-bg p-3.5 text-xs text-ink-muted">
                 <input type="checkbox" required className="mt-0.5" />

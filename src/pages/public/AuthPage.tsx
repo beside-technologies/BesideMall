@@ -3,19 +3,23 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { isSupabaseConfigured } from '../../lib/supabase.ts';
 import { BrandLogo } from '../../components/ui/BrandLogo.tsx';
+import { TurnstileWidget } from '../../components/ui/TurnstileWidget.tsx';
 
 export const AuthPage: React.FC = () => {
   const { user, signInWithGoogle, sendEmailOtp, verifyEmailOtp, signOut } = useAuth();
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const err = await sendEmailOtp(email);
+    const err = await sendEmailOtp(email, turnstileToken);
     if (err) {
       setStatusMsg(err);
+      setTurnstileResetKey((k) => k + 1);
     } else {
       setOtpSent(true);
       setStatusMsg('6-digit OTP sent to your email.');
@@ -87,9 +91,15 @@ export const AuthPage: React.FC = () => {
                   placeholder="you@example.com"
                   className="w-full rounded-brand border border-line bg-bg px-3 py-2.5 text-sm text-ink focus:border-brand focus:outline-none"
                 />
+                <TurnstileWidget
+                  action="auth_otp"
+                  resetKey={turnstileResetKey}
+                  onVerify={setTurnstileToken}
+                />
                 <button
                   type="submit"
-                  className="w-full rounded-brand bg-brand px-4 py-2.5 text-xs font-semibold text-brand-ink transition hover:bg-brand-hover"
+                  disabled={!turnstileToken}
+                  className="w-full rounded-brand bg-brand px-4 py-2.5 text-xs font-semibold text-brand-ink transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Send 6-Digit Code
                 </button>
