@@ -72,7 +72,8 @@ Deno.serve(async (req: Request) => {
     const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
     const resendApiKey = Deno.env.get('RESEND_API_KEY') ?? '';
-    const fromEmail = Deno.env.get('RESEND_FROM_EMAIL') ?? 'BesideMall <hello@besidemall.com>';
+    const fromEmail =
+      Deno.env.get('RESEND_FROM_EMAIL') ?? 'BesideMall <noreply@mail.besidemall.com>';
 
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
