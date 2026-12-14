@@ -6,7 +6,7 @@ import { BrandLogo } from '../../components/ui/BrandLogo.tsx';
 import { TurnstileWidget } from '../../components/ui/TurnstileWidget.tsx';
 
 export const AuthPage: React.FC = () => {
-  const { user, signInWithGoogle, sendEmailOtp, verifyEmailOtp, signOut } = useAuth();
+  const { user, sendEmailOtp, verifyEmailOtp, signOut } = useAuth();
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
@@ -66,21 +66,6 @@ export const AuthPage: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-4">
-            <button
-              type="button"
-              onClick={async () => {
-                const err = await signInWithGoogle();
-                if (err) setStatusMsg(err);
-              }}
-              className="flex w-full items-center justify-center rounded-brand border border-line bg-surface px-4 py-2.5 text-xs font-semibold text-ink transition hover:bg-surface-soft"
-            >
-              Continue with Google
-            </button>
-
-            <div className="relative py-1 text-center text-xs text-ink-muted">
-              <span className="bg-surface px-2">or sign in with email code</span>
-            </div>
-
             {!otpSent ? (
               <form onSubmit={handleSendOtp} className="space-y-3">
                 <input
