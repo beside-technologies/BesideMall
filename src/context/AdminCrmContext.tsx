@@ -264,6 +264,7 @@ interface AdminCrmContextValue {
     payoutBankName: string;
     payoutAccountNumber: string;
     idOrCacRef: string;
+    userId?: string | null;
   }) => {
     status: 'active_now' | 'pending_review';
     proposedSlug?: string;
@@ -1268,6 +1269,7 @@ export const AdminCrmProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       void supabase
         .from('onboarding_applications')
         .insert({
+          user_id: input.userId ?? null,
           role_type: created.roleType,
           applicant_name: created.applicantName,
           business_or_farm_name: created.businessOrFarmName,

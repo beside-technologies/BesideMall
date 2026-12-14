@@ -17,7 +17,10 @@ import {
   useAdminCrm,
 } from '../../context/AdminCrmContext.tsx';
 import { useSettings } from '../../context/SettingsContext.tsx';
+import { useAuth } from '../../context/AuthContext.tsx';
 import { ALL_NIGERIA_STATES } from '../../lib/catalogData.ts';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase.ts';
+import { reportError } from '../../lib/telemetry.ts';
 import { TurnstileWidget } from '../../components/ui/TurnstileWidget.tsx';
 
 interface RoleOption {
@@ -83,6 +86,7 @@ const ROLE_OPTIONS: RoleOption[] = [
 export const OnboardingPage: React.FC = () => {
   const { submitOnboardingApplication } = useAdminCrm();
   const { platformSettings } = useSettings();
+  const { user, sendEmailOtp, verifyEmailOtp } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const paramRole = searchParams.get('role') as OnboardingRole | null;
 
@@ -116,6 +120,11 @@ export const OnboardingPage: React.FC = () => {
   const [payoutAccountNumber, setPayoutAccountNumber] = useState('');
   const [idOrCacRef, setIdOrCacRef] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
   const [submissionResult, setSubmissionResult] = useState<{
     status: 'active_now' | 'pending_review';
     proposedSlug?: string;
@@ -123,19 +132,43 @@ export const OnboardingPage: React.FC = () => {
     role: OnboardingRole;
   } | null>(null);
 
+  useEffect(() => {
+    if (user?.email && !email) {
+      setEmail(user.email);
+    }
+  }, [user?.email, email]);
+
   const selectedOption = ROLE_OPTIONS.find((r) => r.id === role) ?? ROLE_OPTIONS[0];
 
   const handleSelectRole = (nextRole: OnboardingRole) => {
     setRole(nextRole);
     setSubmissionResult(null);
+    setOtpStep(false);
+    setOtpCode('');
+    setOtpError(null);
     setSearchParams({ role: nextRole });
     if (nextRole === 'farmer') setFulfillmentMode('hub_dropoff');
     else if (nextRole === 'trader') setFulfillmentMode('auto_dispatch');
     else setFulfillmentMode('buyer_delivery');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const finalizeOnboarding = async (verifiedUserId: string | null) => {
+    if (isSupabaseConfigured && supabase && verifiedUserId) {
+      const { error: profileErr } = await supabase
+        .from('profiles')
+        .update({
+          full_name: applicantName.trim(),
+          phone: phone.trim(),
+          default_state: state,
+          default_city: lgaOrMarket.trim() || state,
+        })
+        .eq('id', verifiedUserId);
+
+      if (profileErr) {
+        reportError(profileErr, { area: 'onboarding', action: 'sync_profile' });
+      }
+    }
+
     const res = submitOnboardingApplication({
       roleType: role,
       applicantName,
@@ -162,9 +195,56 @@ export const OnboardingPage: React.FC = () => {
       payoutBankName,
       payoutAccountNumber,
       idOrCacRef,
+      userId: verifiedUserId,
     });
 
+    setOtpStep(false);
+    setOtpCode('');
+    setOtpError(null);
     setSubmissionResult({ ...res, role });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setOtpError(null);
+
+    if (!isSupabaseConfigured || user) {
+      await finalizeOnboarding(user?.id ?? null);
+      return;
+    }
+
+    setOtpBusy(true);
+    const err = await sendEmailOtp(email, turnstileToken);
+    setOtpBusy(false);
+
+    if (err) {
+      setOtpError(err);
+      setTurnstileResetKey((k) => k + 1);
+      return;
+    }
+
+    setOtpStep(true);
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setOtpError(null);
+    setOtpBusy(true);
+    const err = await verifyEmailOtp(email, otpCode);
+    if (err) {
+      setOtpBusy(false);
+      setOtpError(err);
+      return;
+    }
+
+    let verifiedUserId: string | null = user?.id ?? null;
+    if (supabase) {
+      const { data } = await supabase.auth.getUser();
+      verifiedUserId = data.user?.id ?? verifiedUserId;
+    }
+
+    await finalizeOnboarding(verifiedUserId);
+    setOtpBusy(false);
   };
 
   const previewSlug = slugifyBusinessName(businessOrFarmName || applicantName || 'your-store');
@@ -301,6 +381,68 @@ export const OnboardingPage: React.FC = () => {
                 </button>
               </div>
             </div>
+          ) : otpStep ? (
+            <form onSubmit={handleVerifyOtp} className="space-y-4 text-sm">
+              <div className="border-b border-line pb-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-brand">
+                  Step 2 of 2 · Email Verification
+                </p>
+                <h2 className="mt-1 text-lg font-bold text-ink">
+                  Verify Your Email (6-Digit Code)
+                </h2>
+                <p className="mt-1 text-xs text-ink-muted">
+                  We sent a 6-digit verification code to <strong className="text-ink">{email}</strong>.
+                  Enter it below to create your BesideMall account and{' '}
+                  {role === 'individual'
+                    ? 'activate shopping immediately.'
+                    : `submit your ${selectedOption.title} application.`}
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-ink">
+                  6-Digit Verification Code *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={6}
+                  inputMode="numeric"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  placeholder="Enter 6-digit code"
+                  className="tabular-naira w-full rounded-brand border border-line bg-bg px-3.5 py-2.5 text-center text-base tracking-widest text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
+
+              {otpError && (
+                <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600">
+                  {otpError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="submit"
+                  disabled={otpBusy || otpCode.trim().length < 6}
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-brand bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-hover disabled:opacity-50"
+                >
+                  {otpBusy ? 'Verifying...' : 'Verify & Complete Onboarding'}
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOtpStep(false);
+                    setOtpCode('');
+                    setOtpError(null);
+                  }}
+                  className="rounded-brand border border-line px-4 py-3 text-xs font-medium text-ink-muted hover:text-ink"
+                >
+                  Back to edit details
+                </button>
+              </div>
+            </form>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5 text-sm">
               <div className="border-b border-line pb-4">
@@ -541,7 +683,17 @@ export const OnboardingPage: React.FC = () => {
                 </>
               )}
 
-              <TurnstileWidget action="partner_onboarding" onVerify={setTurnstileToken} />
+              <TurnstileWidget
+                action="partner_onboarding"
+                resetKey={turnstileResetKey}
+                onVerify={setTurnstileToken}
+              />
+
+              {otpError && (
+                <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600">
+                  {otpError}
+                </p>
+              )}
 
               <label className="flex items-start gap-2.5 rounded-xl border border-line bg-bg p-3.5 text-xs text-ink-muted">
                 <input type="checkbox" required className="mt-0.5" />
@@ -561,10 +713,16 @@ export const OnboardingPage: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={!turnstileToken}
+                disabled={!turnstileToken || otpBusy}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-brand bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-hover disabled:opacity-50"
               >
-                {role === 'individual'
+                {otpBusy
+                  ? 'Sending Verification Code...'
+                  : !user && isSupabaseConfigured
+                  ? role === 'individual'
+                    ? 'Verify Email & Activate Shopper Account'
+                    : 'Verify Email & Submit Application'
+                  : role === 'individual'
                   ? 'Activate Shopper Account Now'
                   : `Submit ${selectedOption.title} Application`}
                 <ArrowRight className="h-4 w-4" />
