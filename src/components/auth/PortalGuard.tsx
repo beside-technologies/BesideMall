@@ -7,6 +7,7 @@ import {
   ALLOWED_VENDOR_PORTAL_STATUSES,
   shouldFailClosedPortal,
 } from '../../lib/securityUtils.ts';
+import { StaffMfaChallenge } from './StaffMfaChallenge.tsx';
 
 interface PortalGuardProps {
   requiredPortal: 'admin' | 'vendor' | 'rider';
@@ -42,6 +43,7 @@ export const PortalGuard: React.FC<PortalGuardProps> = ({
   );
   const [authorized, setAuthorized] = useState<boolean>(devSandboxAllowed);
   const [mfaRequired, setMfaRequired] = useState<boolean>(false);
+  const [recheckNonce, setRecheckNonce] = useState<number>(0);
 
   useEffect(() => {
     if (failClosedUnconfigured) {
@@ -126,7 +128,7 @@ export const PortalGuard: React.FC<PortalGuardProps> = ({
     return () => {
       active = false;
     };
-  }, [devSandboxAllowed, failClosedUnconfigured, requiredPortal, user]);
+  }, [devSandboxAllowed, failClosedUnconfigured, recheckNonce, requiredPortal, user]);
 
   if (failClosedUnconfigured) {
     return (
@@ -182,26 +184,25 @@ export const PortalGuard: React.FC<PortalGuardProps> = ({
   }
 
   if (isSupabaseConfigured && !authorized) {
+    if (mfaRequired) {
+      return (
+        <StaffMfaChallenge
+          userEmail={user?.email}
+          portalLabel={PORTAL_LABELS[requiredPortal]}
+          onVerified={() => setRecheckNonce((n) => n + 1)}
+        />
+      );
+    }
+
     return (
       <div className="mx-auto max-w-lg px-4 py-16">
         <div className="rounded-2xl border border-danger/30 bg-surface p-7 text-center shadow-soft">
           <Lock className="mx-auto h-8 w-8 text-danger" />
-          <h1 className="mt-3 text-xl font-bold text-ink">
-            {mfaRequired ? 'Two-Factor Verification (MFA) Required' : 'Access Restricted'}
-          </h1>
+          <h1 className="mt-3 text-xl font-bold text-ink">Access Restricted</h1>
           <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-            {mfaRequired ? (
-              <>
-                Your staff account ({user?.email}) requires an MFA-verified session (<code>aal2</code>)
-                to access <strong className="text-ink">{PORTAL_LABELS[requiredPortal]}</strong>.
-              </>
-            ) : (
-              <>
-                Your signed-in account ({user?.email}) does not hold active clearance for{' '}
-                <strong className="text-ink">{PORTAL_LABELS[requiredPortal]}</strong>. Contact
-                BesideMall Admin if you recently submitted onboarding.
-              </>
-            )}
+            Your signed-in account ({user?.email}) does not hold active clearance for{' '}
+            <strong className="text-ink">{PORTAL_LABELS[requiredPortal]}</strong>. Contact
+            BesideMall Admin if you recently submitted onboarding.
           </p>
           <div className="mt-5 flex justify-center gap-3">
             <Link
