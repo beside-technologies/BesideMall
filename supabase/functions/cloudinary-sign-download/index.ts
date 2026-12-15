@@ -5,16 +5,25 @@ interface DownloadSignRequest {
   resourceType?: 'image' | 'raw' | 'video';
 }
 
-const DEFAULT_ALLOWED_ORIGINS = [
+const ALLOWED_PRODUCTION_ORIGINS = [
   'https://besidemall.com',
   'https://www.besidemall.com',
+];
+
+const LOCAL_DEV_ORIGINS = [
+  'http://localhost:3000',
   'http://localhost:5173',
   'http://127.0.0.1:4173',
 ];
 
 function getCorsHeaders(origin: string | null): Record<string, string> {
-  const siteUrl = Deno.env.get('SITE_URL');
-  const allowed = siteUrl ? [...DEFAULT_ALLOWED_ORIGINS, siteUrl] : DEFAULT_ALLOWED_ORIGINS;
+  const siteUrl = (Deno.env.get('SITE_URL') ?? '').trim();
+  const allowLocal = Deno.env.get('ALLOW_LOCAL_DEV_ORIGINS') === 'true';
+  const allowed = [
+    ...ALLOWED_PRODUCTION_ORIGINS,
+    ...(siteUrl ? [siteUrl] : []),
+    ...(allowLocal ? LOCAL_DEV_ORIGINS : []),
+  ];
   const resolved = origin && allowed.includes(origin) ? origin : allowed[0];
 
   return {
@@ -84,6 +93,15 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    const payload = (await req.json()) as DownloadSignRequest;
+    const publicId = (payload.publicId ?? '').trim();
+    if (!publicId || !publicId.startsWith('besidemall/') || publicId.includes('..')) {
+      return new Response(JSON.stringify({ error: 'Valid BesideMall publicId required' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     const adminClient = createClient(supabaseUrl, supabaseServiceKey);
     const { data: staffRow } = await adminClient
       .from('staff')
@@ -92,27 +110,27 @@ Deno.serve(async (req: Request) => {
       .eq('is_active', true)
       .maybeSingle();
 
-    if (!staffRow) {
+    const isOwnerOfPath = publicId.includes(`/${user.id}/`);
+
+    if (!staffRow && !isOwnerOfPath) {
       return new Response(
-        JSON.stringify({ error: 'Forbidden: staff clearance required for private document links' }),
+        JSON.stringify({ error: 'Forbidden: staff clearance or document ownership required' }),
         { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    const payload = (await req.json()) as DownloadSignRequest;
-    const publicId = (payload.publicId ?? '').trim();
-    if (!publicId || !publicId.startsWith('besidemall/')) {
-      return new Response(JSON.stringify({ error: 'Valid BesideMall publicId required' }), {
+    const resourceType = payload.resourceType ?? 'image';
+    if (!['image', 'raw', 'video'].includes(resourceType)) {
+      return new Response(JSON.stringify({ error: 'Invalid resourceType' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    const resourceType = payload.resourceType ?? 'image';
     const timestamp = Math.floor(Date.now() / 1000);
     const expiresAt = timestamp + 300; // 5-minute short-lived signed download URL
 
-    const toSign = `expires_at=${expiresAt}&public_id=${publicId}&timestamp=${timestamp}${apiSecret}`;
+    const toSign = `expires_at=${expiresAt}&public_id=${publicId}&timestamp=${timestamp}&type=authenticated${apiSecret}`;
     const signature = await sha1Hex(toSign);
 
     const downloadUrl =
@@ -121,7 +139,8 @@ Deno.serve(async (req: Request) => {
       `&expires_at=${expiresAt}` +
       `&public_id=${encodeURIComponent(publicId)}` +
       `&signature=${signature}` +
-      `&timestamp=${timestamp}`;
+      `&timestamp=${timestamp}` +
+      `&type=authenticated`;
 
     return new Response(
       JSON.stringify({

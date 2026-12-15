@@ -1,10 +1,22 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
+function timingSafeEqualHex(aHex: string, bHex: string): boolean {
+  const a = aHex.trim().toLowerCase();
+  const b = bHex.trim().toLowerCase();
+  if (a.length === 0 || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 async function verifyPaystackSignature(
   rawBody: string,
   signatureHeader: string,
   secretKey: string
 ): Promise<boolean> {
+  if (!signatureHeader || !secretKey) return false;
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
     'raw',
@@ -18,7 +30,39 @@ async function verifyPaystackSignature(
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 
-  return expectedHex.toLowerCase() === signatureHeader.trim().toLowerCase();
+  return timingSafeEqualHex(expectedHex, signatureHeader);
+}
+
+interface PaystackVerifyResponse {
+  status?: boolean;
+  data?: {
+    status?: string;
+    reference?: string;
+    amount?: number;
+    currency?: string;
+    id?: number | string;
+  };
+}
+
+async function verifyTransactionWithPaystack(
+  reference: string,
+  secretKey: string
+): Promise<PaystackVerifyResponse['data'] | null> {
+  const res = await fetch(
+    `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(10_000),
+    }
+  );
+  if (!res.ok) return null;
+  const json = (await res.json()) as PaystackVerifyResponse;
+  if (!json.status || !json.data) return null;
+  return json.data;
 }
 
 Deno.serve(async (req: Request) => {
@@ -30,13 +74,13 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const paystackSecret = Deno.env.get('PAYSTACK_SECRET_KEY') ?? '';
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+    const paystackSecret = (Deno.env.get('PAYSTACK_SECRET_KEY') ?? '').trim();
+    const supabaseUrl = (Deno.env.get('SUPABASE_URL') ?? '').trim();
+    const supabaseServiceKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
 
-    if (!paystackSecret) {
+    if (!paystackSecret || !supabaseUrl || !supabaseServiceKey) {
       return new Response(
-        JSON.stringify({ error: 'PAYSTACK_SECRET_KEY not configured on server' }),
+        JSON.stringify({ error: 'Payment webhook server environment is incomplete' }),
         { status: 503, headers: { 'Content-Type': 'application/json' } }
       );
     }
@@ -54,72 +98,87 @@ Deno.serve(async (req: Request) => {
 
     const payload = JSON.parse(rawBody) as {
       event?: string;
-      data?: { id?: number | string; reference?: string; amount?: number; status?: string };
+      data?: {
+        id?: number | string;
+        reference?: string;
+        amount?: number;
+        currency?: string;
+        status?: string;
+      };
     };
 
-    const eventType = payload.event ?? 'unknown';
+    const eventType = String(payload.event ?? 'unknown');
     const data = payload.data ?? {};
-    const eventId = `paystack:${data.id ?? data.reference ?? crypto.randomUUID()}:${eventType}`;
-    const reference = data.reference ?? '';
-    const amountKobo = Number(data.amount ?? 0);
+    const reference = String(data.reference ?? '').trim();
+    const rawAmountKobo = Number(data.amount ?? 0);
+    const eventId = `paystack:${String(data.id ?? reference || crypto.randomUUID())}:${eventType}`;
+
+    let verifiedAmountKobo = Number.isInteger(rawAmountKobo) ? rawAmountKobo : 0;
+    let verifiedCurrency = String(data.currency ?? '').toUpperCase();
+    let verifiedGatewayStatus = String(data.status ?? '').toLowerCase();
+
+    // For charge.success, verify directly with Paystack API before mutating any database state
+    if (eventType === 'charge.success') {
+      if (!reference || verifiedAmountKobo <= 0) {
+        return new Response(JSON.stringify({ error: 'Missing reference or amount in charge.success' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      const verified = await verifyTransactionWithPaystack(reference, paystackSecret);
+      if (!verified) {
+        return new Response(JSON.stringify({ error: 'Unable to verify transaction with Paystack' }), {
+          status: 502,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      const apiAmount = Number(verified.amount ?? 0);
+      const apiCurrency = String(verified.currency ?? '').toUpperCase();
+      const apiStatus = String(verified.status ?? '').toLowerCase();
+      const apiRef = String(verified.reference ?? '').trim();
+
+      if (
+        apiStatus !== 'success' ||
+        apiCurrency !== 'NGN' ||
+        apiRef !== reference ||
+        !Number.isInteger(apiAmount) ||
+        apiAmount !== verifiedAmountKobo
+      ) {
+        return new Response(
+          JSON.stringify({ error: 'Paystack verification mismatch on status, currency, reference, or amount' }),
+          { status: 422, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      verifiedAmountKobo = apiAmount;
+      verifiedCurrency = apiCurrency;
+      verifiedGatewayStatus = apiStatus;
+    }
 
     const adminClient = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Idempotent check via payment_webhook_events unique event_id
-    const { data: existing } = await adminClient
-      .from('payment_webhook_events')
-      .select('id')
-      .eq('event_id', eventId)
-      .maybeSingle();
+    // Single transactional, idempotent database RPC (UNIQUE event_id + FOR UPDATE lock)
+    const { data: rpcResult, error: rpcError } = await adminClient.rpc('apply_payment_webhook', {
+      p_provider: 'paystack',
+      p_event_id: eventId,
+      p_event_type: eventType,
+      p_reference: reference,
+      p_amount_kobo: verifiedAmountKobo,
+      p_currency: verifiedCurrency,
+      p_gateway_status: verifiedGatewayStatus,
+      p_payload: payload,
+    });
 
-    if (existing) {
-      return new Response(JSON.stringify({ ok: true, deduplicated: true }), {
-        status: 200,
+    if (rpcError) {
+      return new Response(JSON.stringify({ error: rpcError.message }), {
+        status: 500,
         headers: { 'Content-Type': 'application/json' },
       });
     }
 
-    await adminClient.from('payment_webhook_events').insert({
-      provider: 'paystack',
-      event_id: eventId,
-      event_type: eventType,
-      reference,
-      amount_kobo: amountKobo,
-      payload,
-    });
-
-    if (eventType === 'charge.success' && reference) {
-      const { data: order } = await adminClient
-        .from('orders')
-        .select('id, paid_kobo, total_kobo, order_mode')
-        .eq('payment_reference', reference)
-        .maybeSingle();
-
-      if (order) {
-        const nextPaid = Number(order.paid_kobo ?? 0) + amountKobo;
-        const nextStatus =
-          nextPaid >= Number(order.total_kobo ?? 0)
-            ? order.order_mode === 'group_buy'
-              ? 'pool_waiting'
-              : 'ready_for_prep'
-            : 'deposit_paid';
-
-        await adminClient
-          .from('orders')
-          .update({ paid_kobo: nextPaid, status: nextStatus, updated_at: new Date().toISOString() })
-          .eq('id', order.id);
-
-        await adminClient.from('audit_logs').insert({
-          actor_user_id: null,
-          action: 'paystack_webhook_settled',
-          entity_type: 'orders',
-          entity_id: String(order.id),
-          reason: `Verified charge.success ${reference} (+${amountKobo} kobo)`,
-        });
-      }
-    }
-
-    return new Response(JSON.stringify({ ok: true, eventId }), {
+    return new Response(JSON.stringify(rpcResult ?? { ok: true, eventId }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });

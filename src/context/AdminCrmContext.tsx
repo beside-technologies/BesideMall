@@ -265,6 +265,8 @@ interface AdminCrmContextValue {
     payoutAccountNumber: string;
     idOrCacRef: string;
     userId?: string | null;
+    ndpaConsentAccepted?: boolean;
+    ndpaConsentVersion?: string;
   }) => {
     status: 'active_now' | 'pending_review';
     proposedSlug?: string;
@@ -1285,8 +1287,9 @@ export const AdminCrmProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           payout_bank_name: created.payoutBankName,
           payout_account_number: created.payoutAccountNumber,
           id_or_cac_ref: created.idOrCacRef,
-          ndpa_consent_accepted: true,
-          ndpa_consent_at: new Date().toISOString(),
+          ndpa_consent_accepted: Boolean(input.ndpaConsentAccepted),
+          ndpa_consent_version: input.ndpaConsentVersion ?? 'NDPA-GAID-2026-v1',
+          ndpa_consent_at: input.ndpaConsentAccepted ? new Date().toISOString() : null,
         })
         .then(({ error }) => {
           if (error) reportError(error, { area: 'crm', action: 'submit_onboarding' });

@@ -90,6 +90,12 @@ export async function uploadBesideMallFile(
         form.append('timestamp', String(signData.timestamp));
         form.append('signature', String(signData.signature));
         form.append('folder', String(signData.folder));
+        if (signData.allowedFormats) {
+          form.append('allowed_formats', String(signData.allowedFormats));
+        }
+        if (signData.deliveryType) {
+          form.append('type', String(signData.deliveryType));
+        }
 
         const res = await fetch(
           `https://api.cloudinary.com/v1_1/${encodeURIComponent(
@@ -127,8 +133,8 @@ export async function uploadBesideMallFile(
     }
   }
 
-  // Path 2: Direct unsigned Cloudinary upload preset (if configured)
-  if (CLOUDINARY_CLOUD_NAME && CLOUDINARY_UPLOAD_PRESET) {
+  // Path 2: Direct unsigned Cloudinary upload preset (public product-media only; never for private KYC/receipt/POD buckets)
+  if (bucket === 'product-media' && CLOUDINARY_CLOUD_NAME && CLOUDINARY_UPLOAD_PRESET) {
     try {
       const form = new FormData();
       form.append('file', file);

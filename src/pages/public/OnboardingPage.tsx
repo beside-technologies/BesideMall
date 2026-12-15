@@ -21,6 +21,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { ALL_NIGERIA_STATES } from '../../lib/catalogData.ts';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase.ts';
 import { reportError } from '../../lib/telemetry.ts';
+import { NDPA_CONSENT_VERSION } from '../../lib/securityUtils.ts';
 import { TurnstileWidget } from '../../components/ui/TurnstileWidget.tsx';
 
 interface RoleOption {
@@ -119,6 +120,7 @@ export const OnboardingPage: React.FC = () => {
   const [payoutBankName, setPayoutBankName] = useState('');
   const [payoutAccountNumber, setPayoutAccountNumber] = useState('');
   const [idOrCacRef, setIdOrCacRef] = useState('');
+  const [ndpaConsentAccepted, setNdpaConsentAccepted] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [otpStep, setOtpStep] = useState(false);
@@ -196,6 +198,8 @@ export const OnboardingPage: React.FC = () => {
       payoutAccountNumber,
       idOrCacRef,
       userId: verifiedUserId,
+      ndpaConsentAccepted,
+      ndpaConsentVersion: NDPA_CONSENT_VERSION,
     });
 
     setOtpStep(false);
@@ -696,10 +700,16 @@ export const OnboardingPage: React.FC = () => {
               )}
 
               <label className="flex items-start gap-2.5 rounded-xl border border-line bg-bg p-3.5 text-xs text-ink-muted">
-                <input type="checkbox" required className="mt-0.5" />
+                <input
+                  type="checkbox"
+                  required
+                  checked={ndpaConsentAccepted}
+                  onChange={(e) => setNdpaConsentAccepted(e.target.checked)}
+                  className="mt-0.5 accent-brand"
+                />
                 <span>
-                  I consent to BesideMall processing my onboarding and verification records in line
-                  with the{' '}
+                  I explicitly consent (version <code>{NDPA_CONSENT_VERSION}</code>) to BesideMall
+                  processing my onboarding and verification records in line with the{' '}
                   <Link to="/legal/privacy" className="font-semibold text-brand hover:underline">
                     NDPA 2023 Privacy Policy
                   </Link>{' '}
@@ -713,7 +723,7 @@ export const OnboardingPage: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={!turnstileToken || otpBusy}
+                disabled={!turnstileToken || !ndpaConsentAccepted || otpBusy}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-brand bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-hover disabled:opacity-50"
               >
                 {otpBusy
