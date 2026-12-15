@@ -9,6 +9,7 @@ import {
   MessageCircle,
   Plus,
   QrCode,
+  Search,
   Share2,
   SlidersHorizontal,
   Users,
@@ -67,9 +68,15 @@ export const GroupPoolPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
+  const [poolProductSearch, setPoolProductSearch] = useState('');
   const { data: openPools = [], isLoading: loadingOpen } = useOpenGroupPools(12);
   const { data: pool, isLoading: loadingPool, error: poolError } = useGroupPoolByCode(poolCode);
-  const { liveProducts } = useCatalogProducts({ mode: 'group', allowDemoFill: false, limit: 24 });
+  const { liveProducts } = useCatalogProducts({
+    query: poolProductSearch,
+    mode: 'group',
+    allowDemoFill: false,
+    limit: 30,
+  });
 
   const createPool = useCreateGroupPool();
   const joinPool = useJoinGroupPoolSlots();
@@ -549,26 +556,65 @@ export const GroupPoolPage: React.FC = () => {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="create-pool-prod" className="block text-xs font-semibold text-ink">
-                2. Select Eligible Foodstuff Pack
-              </label>
-              <select
-                id="create-pool-prod"
-                value={selectedProdId}
-                onChange={(e) => setSelectedProdId(e.target.value)}
-                className="mt-1.5 h-11 w-full rounded-lg border border-line-strong bg-surface-soft px-3 text-sm text-ink"
-              >
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="create-pool-search" className="block text-xs font-semibold text-ink">
+                  2. Search &amp; Select Eligible Foodstuff Pack
+                </label>
+                <Link to="/catalog?mode=group" className="text-[11px] font-semibold text-brand hover:underline">
+                  Browse full aisle
+                </Link>
+              </div>
+              <div className="relative mt-1.5">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+                <input
+                  id="create-pool-search"
+                  type="text"
+                  value={poolProductSearch}
+                  onChange={(e) => setPoolProductSearch(e.target.value)}
+                  placeholder="Search rice, palm oil, garri, honey beans, vendor..."
+                  className="h-10 w-full rounded-lg border border-line-strong bg-surface-soft pl-9 pr-3 text-sm text-ink focus:border-brand focus:bg-surface focus:outline-none"
+                />
+              </div>
+              <div className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-line bg-surface-soft/50 p-1.5 space-y-1">
                 {liveProducts.length === 0 ? (
-                  <option value="">No live group-buy products published yet</option>
+                  <p className="px-3 py-4 text-center text-xs text-ink-muted">
+                    {poolProductSearch.trim()
+                      ? `No group-buy products matched "${poolProductSearch.trim()}".`
+                      : 'No live group-buy products published yet.'}
+                  </p>
                 ) : (
-                  liveProducts.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.title} - {formatNairaFromKobo(p.groupPriceKobo ?? p.soloPriceKobo)}/slot (
-                      {p.groupTargetSlots} slots)
-                    </option>
-                  ))
+                  liveProducts.map((p) => {
+                    const isSelected = p.id === selectedProdId;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setSelectedProdId(p.id)}
+                        className={`flex w-full items-center gap-2.5 rounded-lg border p-2 text-left transition ${
+                          isSelected
+                            ? 'border-brand bg-emerald-soft/70 ring-1 ring-brand'
+                            : 'border-transparent bg-surface hover:border-line-strong'
+                        }`}
+                      >
+                        <img
+                          src={p.imageUrl}
+                          alt={p.title}
+                          className="h-10 w-10 shrink-0 rounded-md border border-line object-cover"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-bold text-ink">{p.title}</div>
+                          <div className="truncate text-[11px] text-ink-muted">
+                            {p.vendor.businessName} · {p.groupTargetSlots} slots
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right font-mono-tabular text-xs font-bold text-brand">
+                          {formatNairaFromKobo(p.groupPriceKobo ?? p.soloPriceKobo)}
+                        </div>
+                      </button>
+                    );
+                  })
                 )}
-              </select>
+              </div>
             </div>
 
             <div>
