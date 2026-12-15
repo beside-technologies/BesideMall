@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, ImagePlus, Minus, Plus, Star } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ImagePlus, Minus, Plus, Star, Users } from 'lucide-react';
 import {
   INITIAL_PRODUCT_REVIEWS,
   type ProductReviewItem,
@@ -17,6 +17,8 @@ import {
 } from '../../lib/money.ts';
 import { useSettings } from '../../context/SettingsContext.tsx';
 import { useCart } from '../../context/CartContext.tsx';
+import { useActiveBuyingRoom } from '../../context/ActiveBuyingRoomContext.tsx';
+import { useAddBuyingGroupItem } from '../../hooks/useBuyingGroups.ts';
 import { useCatalogRealtimeSync, useProductBySlug } from '../../hooks/useCatalog.ts';
 import { useProductReviews, useSubmitProductReview } from '../../hooks/useGrowth.ts';
 import { useCreateGroupPool } from '../../hooks/useCommerceFlows.ts';
@@ -41,6 +43,8 @@ export const ProductDetailPage: React.FC = () => {
     approvedPriceOverrides,
   } = useSettings();
   const { addItem } = useCart();
+  const { activeRoom } = useActiveBuyingRoom();
+  const addGroupItem = useAddBuyingGroupItem();
   const { user } = useAuth();
   const { data: liveReviews } = useProductReviews(product?.id);
   const submitReviewMutation = useSubmitProductReview();
@@ -789,6 +793,48 @@ export const ProductDetailPage: React.FC = () => {
                       ? 'Add Gift Drop to Basket'
                       : 'Add to Basket'}
               </button>
+
+              {activeRoom && !isSample && !isSoldOut && (
+                <button
+                  type="button"
+                  disabled={
+                    addGroupItem.isPending ||
+                    (activeRoom.productScope === 'single_vendor' &&
+                      Boolean(activeRoom.vendorId) &&
+                      product.vendor.id !== activeRoom.vendorId)
+                  }
+                  onClick={async () => {
+                    try {
+                      const qty =
+                        activeRoom.quantityRule === 'equal_fixed'
+                          ? activeRoom.fixedQtyPerMember
+                          : 1;
+                      await addGroupItem.mutateAsync({
+                        groupId: activeRoom.id,
+                        productId: product.id,
+                        variantId: selectedVariant.id,
+                        qty,
+                      });
+                      setAddedBanner(`Added ${qty}× to Buying Room "${activeRoom.name}".`);
+                    } catch (err) {
+                      setAddedBanner(
+                        err instanceof Error ? err.message : 'Could not add to Buying Room.'
+                      );
+                    }
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-brand px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                  style={{ backgroundColor: activeRoom.accentHex || '#0F3D3E' }}
+                >
+                  <Users className="h-4 w-4" />
+                  <span>
+                    {activeRoom.productScope === 'single_vendor' &&
+                    activeRoom.vendorId &&
+                    product.vendor.id !== activeRoom.vendorId
+                      ? `Room locked to ${activeRoom.vendorName}`
+                      : `Add to Buying Room: ${activeRoom.name}`}
+                  </span>
+                </button>
+              )}
 
               {tab === 'group' && !isSample && !isSoldOut && (
                 <button

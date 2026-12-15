@@ -20,6 +20,7 @@ import { ThemeSwitcher } from '../components/ui/ThemeSwitcher.tsx';
 import { OfflineBanner } from '../components/ui/OfflineBanner.tsx';
 import { CartDrawer } from '../components/store/CartDrawer.tsx';
 import { useCart } from '../context/CartContext.tsx';
+import { useActiveBuyingRoom } from '../context/ActiveBuyingRoomContext.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { formatNairaFromKobo } from '../lib/money.ts';
 
@@ -34,6 +35,7 @@ const STORE_CATEGORIES = [
 
 export const PublicLayout: React.FC = () => {
   const { totalUnits, subtotalKobo, setDrawerOpen } = useCart();
+  const { activeRoom, exitGroupShoppingMode } = useActiveBuyingRoom();
   const { user, profile, portalAccess, signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -113,6 +115,41 @@ export const PublicLayout: React.FC = () => {
 
       {/* Main E-Commerce Header */}
       <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur">
+        {activeRoom && !location.pathname.startsWith('/rooms') && (
+          <div
+            className="border-b border-white/15 px-4 py-2 text-xs text-white"
+            style={{ backgroundColor: activeRoom.accentHex || '#0F3D3E' }}
+          >
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 sm:px-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-amber-300 animate-pulse" />
+                <span className="truncate font-semibold">
+                  Shopping for Buying Room: {activeRoom.name} (Round {activeRoom.roundNumber})
+                </span>
+                {activeRoom.productScope === 'single_vendor' && activeRoom.vendorName && (
+                  <span className="hidden rounded-full bg-white/15 px-2 py-0.5 text-[11px] sm:inline">
+                    Store: {activeRoom.vendorName}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Link
+                  to={`/rooms/${activeRoom.inviteCode}`}
+                  className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-ink hover:opacity-90"
+                >
+                  Back to Room
+                </Link>
+                <button
+                  type="button"
+                  onClick={exitGroupShoppingMode}
+                  className="rounded-lg border border-white/30 px-2 py-1 text-[11px] font-medium text-white/90 hover:bg-white/15"
+                >
+                  Exit
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <Link to="/" className="flex shrink-0 items-center" aria-label="BesideMall Home">
             <BrandLogo size="md" />

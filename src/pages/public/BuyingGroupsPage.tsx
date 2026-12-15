@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   ShoppingBasket,
   Sparkles,
+  Store,
   Trash2,
   Truck,
   Users,
@@ -30,8 +31,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useCart } from '../../context/CartContext.tsx';
+import { useActiveBuyingRoom } from '../../context/ActiveBuyingRoomContext.tsx';
 import { useSettings } from '../../context/SettingsContext.tsx';
-import { useCatalogProducts } from '../../hooks/useCatalog.ts';
+import { useCatalogProducts, useTopVendors } from '../../hooks/useCatalog.ts';
 import {
   useAddBuyingGroupItem,
   useBuyingGroupDetail,
@@ -89,6 +91,7 @@ export const BuyingGroupsPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, profile, refreshAccountData } = useAuth();
   const { addItem, clearCart, setDrawerOpen } = useCart();
+  const { enterGroupShoppingMode } = useActiveBuyingRoom();
   const { selectedState, setSelectedState, setPreferHubPickup } = useSettings();
 
   const [groupSearch, setGroupSearch] = useState('');
@@ -109,7 +112,9 @@ export const BuyingGroupsPage: React.FC = () => {
   const [createAccent, setCreateAccent] = useState('#0F3D3E');
   const [createBillingMode, setCreateBillingMode] = useState<BuyingGroupBillingMode>('split_pay');
   const [createProductScope, setCreateProductScope] = useState<BuyingGroupProductScope>('any_catalog');
+  const [createVendorId, setCreateVendorId] = useState<string>('');
   const [createSelectedProductIds, setCreateSelectedProductIds] = useState<string[]>([]);
+  const [hostProductSearch, setHostProductSearch] = useState('');
   const [createQuantityRule, setCreateQuantityRule] = useState<BuyingGroupQuantityRule>('member_choice');
   const [createFixedQty, setCreateFixedQty] = useState<number>(1);
   const [createFeaturedId, setCreateFeaturedId] = useState('');
@@ -123,6 +128,7 @@ export const BuyingGroupsPage: React.FC = () => {
   // Host rules modal state
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [editScope, setEditScope] = useState<BuyingGroupProductScope>('any_catalog');
+  const [editVendorId, setEditVendorId] = useState<string>('');
   const [editProductIds, setEditProductIds] = useState<string[]>([]);
   const [editQtyRule, setEditQtyRule] = useState<BuyingGroupQuantityRule>('member_choice');
   const [editFixedQty, setEditFixedQty] = useState<number>(1);
@@ -158,9 +164,11 @@ export const BuyingGroupsPage: React.FC = () => {
   } = useBuyingGroupDetail(activeInviteCode, isSignedIn && Boolean(activeInviteCode));
 
   const { products: liveCatalog = [] } = useCatalogProducts({
-    limit: 30,
+    query: hostProductSearch,
+    limit: 40,
     allowDemoFill: false,
   });
+  const { data: activeVendors = [] } = useTopVendors(50);
 
   const createGroup = useCreateBuyingGroup();
   const joinGroup = useJoinBuyingGroup();
@@ -319,8 +327,12 @@ export const BuyingGroupsPage: React.FC = () => {
       setCreateError('Give your Buying Group a clear name (e.g. "Lekki Estate Food Club").');
       return;
     }
+    if (createProductScope === 'single_vendor' && !createVendorId) {
+      setCreateError('Select an active vendor store for a Single-Store Buying Group.');
+      return;
+    }
     if (createProductScope === 'curated_list' && createSelectedProductIds.length === 0) {
-      setCreateError('Select at least 1 product for a curated group, or switch to Any Foodstuff.');
+      setCreateError('Select at least 1 product for a curated group, or switch to Open Marketplace.');
       return;
     }
     try {
@@ -330,13 +342,16 @@ export const BuyingGroupsPage: React.FC = () => {
         featuredProductId:
           createProductScope === 'curated_list'
             ? createSelectedProductIds[0]
-            : createFeaturedId || null,
+            : createProductScope === 'any_catalog'
+              ? createFeaturedId || null
+              : null,
         billingMode: createBillingMode,
         sharedDropState: createDropState,
         sharedDropCity: createDropCity.trim() || undefined,
         sharedDropAddress: createDropAddress.trim() || undefined,
         accentHex: createAccent,
         productScope: createProductScope,
+        vendorId: createProductScope === 'single_vendor' ? createVendorId : null,
         allowedProductIds: createProductScope === 'curated_list' ? createSelectedProductIds : [],
         quantityRule: createQuantityRule,
         fixedQtyPerMember: createQuantityRule === 'equal_fixed' ? createFixedQty : 1,
@@ -346,7 +361,9 @@ export const BuyingGroupsPage: React.FC = () => {
       setCreateDesc('');
       setCreateFeaturedId('');
       setCreateProductScope('any_catalog');
+      setCreateVendorId('');
       setCreateSelectedProductIds([]);
+      setHostProductSearch('');
       setCreateQuantityRule('member_choice');
       setCreateFixedQty(1);
       navigate(`/rooms/${res.invite_code}`);
@@ -358,7 +375,9 @@ export const BuyingGroupsPage: React.FC = () => {
   const openRulesEditor = () => {
     if (!fullDetail) return;
     setEditScope(fullDetail.product_scope || 'any_catalog');
+    setEditVendorId(fullDetail.vendor_id || '');
     setEditProductIds(fullDetail.allowed_product_ids || []);
+    setHostProductSearch('');
     setEditQtyRule(fullDetail.quantity_rule || 'member_choice');
     setEditFixedQty(fullDetail.fixed_qty_per_member || 1);
     setRulesError(null);
@@ -369,6 +388,10 @@ export const BuyingGroupsPage: React.FC = () => {
     e.preventDefault();
     if (!fullDetail) return;
     setRulesError(null);
+    if (editScope === 'single_vendor' && !editVendorId) {
+      setRulesError('Select an active vendor store for Single-Store mode.');
+      return;
+    }
     if (editScope === 'curated_list' && editProductIds.length === 0) {
       setRulesError('Select at least 1 product for a curated group.');
       return;
@@ -377,6 +400,7 @@ export const BuyingGroupsPage: React.FC = () => {
       await updateGroupRules.mutateAsync({
         groupId: fullDetail.id,
         productScope: editScope,
+        vendorId: editScope === 'single_vendor' ? editVendorId : null,
         allowedProductIds: editScope === 'curated_list' ? editProductIds : [],
         quantityRule: editQtyRule,
         fixedQtyPerMember: editQtyRule === 'equal_fixed' ? editFixedQty : 1,
@@ -386,6 +410,28 @@ export const BuyingGroupsPage: React.FC = () => {
       setTimeout(() => setRoomActionNotice(null), 3000);
     } catch (err) {
       setRulesError(err instanceof Error ? err.message : 'Could not update group rules.');
+    }
+  };
+
+  const handleBrowseFullCatalogForRoom = () => {
+    if (!fullDetail) return;
+    enterGroupShoppingMode({
+      id: fullDetail.id,
+      inviteCode: fullDetail.invite_code,
+      name: fullDetail.name,
+      accentHex: fullDetail.accent_hex || '#0F3D3E',
+      roundNumber: fullDetail.round_number,
+      productScope: fullDetail.product_scope || 'any_catalog',
+      vendorId: fullDetail.vendor_id || null,
+      vendorSlug: fullDetail.vendor_slug || null,
+      vendorName: fullDetail.vendor_name || null,
+      quantityRule: fullDetail.quantity_rule || 'member_choice',
+      fixedQtyPerMember: fullDetail.fixed_qty_per_member || 1,
+    });
+    if (fullDetail.product_scope === 'single_vendor' && fullDetail.vendor_slug) {
+      navigate(`/store/${fullDetail.vendor_slug}`);
+    } else {
+      navigate('/catalog');
     }
   };
 
@@ -883,9 +929,11 @@ export const BuyingGroupsPage: React.FC = () => {
                         </span>
                         <span>·</span>
                         <span className="font-medium text-ink">
-                          {fullDetail.product_scope === 'curated_list'
-                            ? `${fullDetail.allowed_products?.length ?? fullDetail.allowed_product_ids?.length ?? 1} selected item(s)`
-                            : 'Open catalog'}
+                          {fullDetail.product_scope === 'single_vendor'
+                            ? `Store: ${fullDetail.vendor_name || '1 Vendor'}`
+                            : fullDetail.product_scope === 'curated_list'
+                              ? `${fullDetail.allowed_products?.length ?? fullDetail.allowed_product_ids?.length ?? 1} selected item(s)`
+                              : 'Open marketplace'}
                         </span>
                         <span>·</span>
                         <span className="font-medium text-ink">
@@ -1246,27 +1294,42 @@ export const BuyingGroupsPage: React.FC = () => {
                           </div>
                         )}
 
-                        {/* Action Bar: Pick ANY Foodstuff */}
+                        {/* Action Bar: Browse Full Storefront OR Quick Picker */}
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-dashed border-line-strong bg-surface-soft/60 px-4 py-3.5">
                           <div>
                             <p className="text-sm font-bold text-ink">
-                              Add any foodstuff you want to Round {fullDetail.round_number}
+                              {fullDetail.product_scope === 'single_vendor' && fullDetail.vendor_name
+                                ? `Add items from ${fullDetail.vendor_name} (Round ${fullDetail.round_number})`
+                                : `Add any foodstuff to Round ${fullDetail.round_number}`}
                             </p>
                             <p className="text-xs text-ink-muted">
-                              {fullDetail.quantity_rule === 'equal_fixed'
-                                ? `Equal quantity rule active: ${fullDetail.fixed_qty_per_member ?? 1}× per product per member.`
-                                : 'Pick rice, palm oil, honey beans, garri, proteins, or hampers in any quantity.'}
+                              {fullDetail.product_scope === 'single_vendor'
+                                ? 'Single-store room: 1 pickup hub for shared riders & combined bulk volume.'
+                                : fullDetail.quantity_rule === 'equal_fixed'
+                                  ? `Equal quantity rule active: ${fullDetail.fixed_qty_per_member ?? 1}× per product per member.`
+                                  : 'Browse the full storefront in Group Mode or use the quick picker below.'}
                             </p>
                           </div>
-                          <Button
-                            variant="accent"
-                            size="md"
-                            onClick={() => setShowProductPicker(true)}
-                            className="shrink-0"
-                          >
-                            <Plus className="h-4 w-4" />
-                            Pick Any Foodstuff
-                          </Button>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={handleBrowseFullCatalogForRoom}
+                            >
+                              <Store className="h-4 w-4" />
+                              {fullDetail.product_scope === 'single_vendor'
+                                ? 'Browse Store'
+                                : 'Browse Full Catalog'}
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setShowProductPicker(true)}
+                            >
+                              <Plus className="h-4 w-4" />
+                              Quick Pick
+                            </Button>
+                          </div>
                         </div>
                       </>
                     )}
@@ -1814,24 +1877,24 @@ export const BuyingGroupsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Product Scope Rule */}
+              {/* Product Scope Rule (3 Scalable Scopes) */}
               <div className="space-y-2.5">
                 <label className="block text-xs font-semibold text-ink-muted">
                   Which products can members add?
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
-                    onClick={() => setCreateProductScope('any_catalog')}
+                    onClick={() => setCreateProductScope('single_vendor')}
                     className={`rounded-xl border p-3 text-left transition-all ${
-                      createProductScope === 'any_catalog'
+                      createProductScope === 'single_vendor'
                         ? 'border-brand bg-brand/8 ring-1 ring-brand'
                         : 'border-line bg-surface'
                     }`}
                   >
-                    <div className="text-xs font-bold text-ink">Any Catalog Foodstuff</div>
+                    <div className="text-xs font-bold text-ink">1 Vendor Store</div>
                     <div className="text-[11px] text-ink-muted mt-0.5">
-                      Members can add any item they want (optional featured item).
+                      1 pickup hub = 1 shared rider &amp; bulk deals.
                     </div>
                   </button>
                   <button
@@ -1843,22 +1906,64 @@ export const BuyingGroupsPage: React.FC = () => {
                         : 'border-line bg-surface'
                     }`}
                   >
-                    <div className="text-xs font-bold text-ink">Single or Selected Products</div>
+                    <div className="text-xs font-bold text-ink">Selected Products</div>
                     <div className="text-[11px] text-ink-muted mt-0.5">
-                      Tie this group to 1 product or a specific set you pick below.
+                      Tie group to 1 or more exact items you pick.
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreateProductScope('any_catalog')}
+                    className={`rounded-xl border p-3 text-left transition-all ${
+                      createProductScope === 'any_catalog'
+                        ? 'border-brand bg-brand/8 ring-1 ring-brand'
+                        : 'border-line bg-surface'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-ink">Open Marketplace</div>
+                    <div className="text-[11px] text-ink-muted mt-0.5">
+                      Any vendor (multi-vendor = separate riders).
                     </div>
                   </button>
                 </div>
 
-                {createProductScope === 'curated_list' ? (
+                {createProductScope === 'single_vendor' ? (
+                  <div className="rounded-xl border border-line bg-surface-soft/50 p-3 space-y-1.5">
+                    <label className="block text-[11px] font-semibold text-ink-muted">
+                      Choose Verified Vendor Store *
+                    </label>
+                    <select
+                      value={createVendorId}
+                      onChange={(e) => setCreateVendorId(e.target.value)}
+                      className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
+                    >
+                      <option value="">Select a vendor store…</option>
+                      {activeVendors.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.businessName} ({v.pickupCity}, {v.pickupState})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : createProductScope === 'curated_list' ? (
                   <div className="rounded-xl border border-line bg-surface-soft/50 p-3 space-y-2">
                     <div className="flex items-center justify-between text-[11px] font-semibold text-ink-muted">
-                      <span>Select 1 or more products for this group:</span>
+                      <span>Search &amp; pick 1 or more products:</span>
                       <span className="text-brand">{createSelectedProductIds.length} selected</span>
+                    </div>
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" />
+                      <input
+                        type="text"
+                        value={hostProductSearch}
+                        onChange={(e) => setHostProductSearch(e.target.value)}
+                        placeholder="Search across all catalog products..."
+                        className="w-full h-9 rounded-lg border border-line bg-surface pl-8 pr-3 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
                     </div>
                     <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
                       {liveCatalog.length === 0 ? (
-                        <p className="text-xs text-ink-subtle py-2">No live catalog products yet.</p>
+                        <p className="text-xs text-ink-subtle py-2">No products matched your search.</p>
                       ) : (
                         liveCatalog.map((p) => {
                           const checked = createSelectedProductIds.includes(p.id);
@@ -1884,7 +1989,10 @@ export const BuyingGroupsPage: React.FC = () => {
                                   }
                                   className="h-3.5 w-3.5 accent-brand"
                                 />
-                                <span className="truncate">{p.title}</span>
+                                <span className="truncate">
+                                  {p.title}{' '}
+                                  <span className="text-[10px] opacity-70">· {p.vendor.businessName}</span>
+                                </span>
                               </span>
                               <span className="shrink-0 font-mono-tabular text-[11px] font-bold text-brand">
                                 {formatNaira(p.groupPriceKobo ?? p.soloPriceKobo)}
@@ -2187,38 +2295,75 @@ export const BuyingGroupsPage: React.FC = () => {
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-ink-muted">Product Scope</label>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
-                    onClick={() => setEditScope('any_catalog')}
-                    className={`rounded-xl border p-3 text-left ${
-                      editScope === 'any_catalog'
+                    onClick={() => setEditScope('single_vendor')}
+                    className={`rounded-xl border p-2.5 text-left ${
+                      editScope === 'single_vendor'
                         ? 'border-brand bg-brand/8 ring-1 ring-brand'
                         : 'border-line bg-surface'
                     }`}
                   >
-                    <div className="text-xs font-bold text-ink">Any Catalog Item</div>
-                    <div className="text-[11px] text-ink-muted mt-0.5">Open to all foodstuff</div>
+                    <div className="text-xs font-bold text-ink">1 Store</div>
+                    <div className="text-[10px] text-ink-muted mt-0.5">1 vendor hub</div>
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditScope('curated_list')}
-                    className={`rounded-xl border p-3 text-left ${
+                    className={`rounded-xl border p-2.5 text-left ${
                       editScope === 'curated_list'
                         ? 'border-brand bg-brand/8 ring-1 ring-brand'
                         : 'border-line bg-surface'
                     }`}
                   >
-                    <div className="text-xs font-bold text-ink">Selected Products</div>
-                    <div className="text-[11px] text-ink-muted mt-0.5">1 or more host picks</div>
+                    <div className="text-xs font-bold text-ink">Selected</div>
+                    <div className="text-[10px] text-ink-muted mt-0.5">Exact items</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditScope('any_catalog')}
+                    className={`rounded-xl border p-2.5 text-left ${
+                      editScope === 'any_catalog'
+                        ? 'border-brand bg-brand/8 ring-1 ring-brand'
+                        : 'border-line bg-surface'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-ink">Open</div>
+                    <div className="text-[10px] text-ink-muted mt-0.5">All vendors</div>
                   </button>
                 </div>
+
+                {editScope === 'single_vendor' && (
+                  <select
+                    value={editVendorId}
+                    onChange={(e) => setEditVendorId(e.target.value)}
+                    className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
+                  >
+                    <option value="">Select a vendor store…</option>
+                    {activeVendors.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.businessName} ({v.pickupCity}, {v.pickupState})
+                      </option>
+                    ))}
+                  </select>
+                )}
 
                 {editScope === 'curated_list' && (
                   <div className="rounded-xl border border-line bg-surface-soft/50 p-3 space-y-2">
                     <div className="flex items-center justify-between text-[11px] font-semibold text-ink-muted">
-                      <span>Pick allowed products:</span>
+                      <span>Search &amp; pick allowed products:</span>
                       <span className="text-brand">{editProductIds.length} selected</span>
+                    </div>
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" />
+                      <input
+                        type="text"
+                        value={hostProductSearch}
+                        onChange={(e) => setHostProductSearch(e.target.value)}
+                        placeholder="Search across all catalog products..."
+                        className="w-full h-9 rounded-lg border border-line bg-surface pl-8 pr-3 text-xs text-ink focus:border-brand focus:outline-none"
+                      />
                     </div>
                     <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
                       {liveCatalog.map((p) => {
@@ -2335,6 +2480,8 @@ export const BuyingGroupsPage: React.FC = () => {
         <GroupProductPickerModal
           open={showProductPicker}
           groupName={fullDetail.name}
+          vendorSlug={fullDetail.product_scope === 'single_vendor' ? fullDetail.vendor_slug : null}
+          vendorName={fullDetail.product_scope === 'single_vendor' ? fullDetail.vendor_name : null}
           quantityRule={fullDetail.quantity_rule}
           fixedQtyPerMember={fullDetail.fixed_qty_per_member}
           onClose={() => setShowProductPicker(false)}

@@ -4,7 +4,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase.ts';
 
 export type BuyingGroupBillingMode = 'split_pay' | 'host_pays_all';
 export type BuyingGroupDeliveryMode = 'shared_drop' | 'own_address';
-export type BuyingGroupProductScope = 'any_catalog' | 'curated_list';
+export type BuyingGroupProductScope = 'any_catalog' | 'single_vendor' | 'curated_list';
 export type BuyingGroupQuantityRule = 'member_choice' | 'equal_fixed';
 
 export interface BuyingGroupAllowedProductVariant {
@@ -126,6 +126,9 @@ export interface BuyingGroupFullDetail {
   status: 'open' | 'locked' | 'completed' | 'archived';
   is_host: boolean;
   product_scope?: BuyingGroupProductScope;
+  vendor_id?: string | null;
+  vendor_slug?: string | null;
+  vendor_name?: string | null;
   allowed_product_ids?: string[];
   allowed_products?: BuyingGroupAllowedProduct[];
   quantity_rule?: BuyingGroupQuantityRule;
@@ -223,6 +226,7 @@ export function useCreateBuyingGroup() {
       sharedDropAddress?: string;
       accentHex: string;
       productScope?: BuyingGroupProductScope;
+      vendorId?: string | null;
       allowedProductIds?: string[];
       quantityRule?: BuyingGroupQuantityRule;
       fixedQtyPerMember?: number;
@@ -241,6 +245,7 @@ export function useCreateBuyingGroup() {
         p_allowed_product_ids: input.allowedProductIds?.length ? input.allowedProductIds : null,
         p_quantity_rule: input.quantityRule || 'member_choice',
         p_fixed_qty_per_member: input.fixedQtyPerMember ?? 1,
+        p_vendor_id: input.vendorId || null,
       });
       if (error) throw new Error(error.message);
       return data as { ok: boolean; group_id: string; invite_code: string; name: string };
@@ -387,6 +392,7 @@ export function useUpdateBuyingGroupRules() {
     mutationFn: async (input: {
       groupId: string;
       productScope: BuyingGroupProductScope;
+      vendorId?: string | null;
       allowedProductIds?: string[];
       quantityRule: BuyingGroupQuantityRule;
       fixedQtyPerMember?: number;
@@ -398,6 +404,7 @@ export function useUpdateBuyingGroupRules() {
         p_allowed_product_ids: input.allowedProductIds?.length ? input.allowedProductIds : null,
         p_quantity_rule: input.quantityRule,
         p_fixed_qty_per_member: input.fixedQtyPerMember ?? 1,
+        p_vendor_id: input.vendorId || null,
       });
       if (error) throw new Error(error.message);
       return data as {

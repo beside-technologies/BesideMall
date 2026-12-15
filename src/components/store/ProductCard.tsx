@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Minus, Plus, Star } from 'lucide-react';
+import { Check, Minus, Plus, Star, Users } from 'lucide-react';
 import type { CatalogProduct } from '../../lib/catalogData.ts';
 import {
   calculateLockAndPay,
@@ -9,6 +9,8 @@ import {
 } from '../../lib/money.ts';
 import { useSettings } from '../../context/SettingsContext.tsx';
 import { useCart } from '../../context/CartContext.tsx';
+import { useActiveBuyingRoom } from '../../context/ActiveBuyingRoomContext.tsx';
+import { useAddBuyingGroupItem } from '../../hooks/useBuyingGroups.ts';
 
 interface ProductCardProps {
   product: CatalogProduct;
@@ -17,6 +19,10 @@ interface ProductCardProps {
 export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const { installmentSettings, activeZone, approvedPriceOverrides } = useSettings();
   const { items, addItem, updateQty } = useCart();
+  const { activeRoom } = useActiveBuyingRoom();
+  const addGroupItem = useAddBuyingGroupItem();
+  const [roomAdded, setRoomAdded] = useState(false);
+  const [roomErr, setRoomErr] = useState<string | null>(null);
 
   const override = approvedPriceOverrides[product.id];
   const activeSoloPriceKobo = override ? override.soloPriceKobo : product.soloPriceKobo;
@@ -199,6 +205,52 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
             )}
           </div>
         </div>
+
+        {activeRoom && canCheckout && (
+          <div className="mt-2.5">
+            {activeRoom.productScope === 'single_vendor' &&
+            activeRoom.vendorId &&
+            product.vendor.id !== activeRoom.vendorId ? (
+              <div className="rounded-lg border border-line bg-surface-soft px-2.5 py-1.5 text-[11px] text-ink-muted">
+                Room locked to <strong>{activeRoom.vendorName}</strong>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={addGroupItem.isPending}
+                onClick={async (e) => {
+                  e.preventDefault();
+                  setRoomErr(null);
+                  try {
+                    await addGroupItem.mutateAsync({
+                      groupId: activeRoom.id,
+                      productId: product.id,
+                      variantId: defaultVariant.id,
+                      qty: activeRoom.quantityRule === 'equal_fixed' ? activeRoom.fixedQtyPerMember : 1,
+                    });
+                    setRoomAdded(true);
+                    setTimeout(() => setRoomAdded(false), 2400);
+                  } catch (err) {
+                    setRoomErr(err instanceof Error ? err.message : 'Could not add to room');
+                  }
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
+                style={{ backgroundColor: activeRoom.accentHex || '#0F3D3E' }}
+              >
+                {roomAdded ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" /> Added to {activeRoom.name}
+                  </>
+                ) : (
+                  <>
+                    <Users className="h-3.5 w-3.5" /> Add to {activeRoom.name}
+                  </>
+                )}
+              </button>
+            )}
+            {roomErr && <p className="mt-1 text-[11px] font-medium text-red-600">{roomErr}</p>}
+          </div>
+        )}
 
         <div className="mt-3 border-t border-line pt-2.5 text-xs text-ink-muted">
           {product.allowLockPay && installmentSettings.isEnabled ? (

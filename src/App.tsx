@@ -5,6 +5,7 @@ import { ThemeProvider } from './context/ThemeContext.tsx';
 import { SettingsProvider } from './context/SettingsContext.tsx';
 import { AuthProvider } from './context/AuthContext.tsx';
 import { CartProvider } from './context/CartContext.tsx';
+import { ActiveBuyingRoomProvider } from './context/ActiveBuyingRoomContext.tsx';
 import { OperationsProvider } from './context/OperationsContext.tsx';
 import { AdminCrmProvider } from './context/AdminCrmContext.tsx';
 import { CreditProvider } from './context/CreditContext.tsx';
@@ -119,7 +120,8 @@ export const App: React.FC = () => (
               <AdminCrmProvider>
                 <CreditProvider>
                   <CartProvider>
-                    <BrowserRouter>
+                    <ActiveBuyingRoomProvider>
+                      <BrowserRouter>
                       <Suspense fallback={<PortalLoader />}>
                         <Routes>
                           {/* 1. Public Storefront & Unified Auth/Onboarding */}
@@ -193,6 +195,7 @@ export const App: React.FC = () => (
                         </Routes>
                       </Suspense>
                     </BrowserRouter>
+                    </ActiveBuyingRoomProvider>
                   </CartProvider>
                 </CreditProvider>
               </AdminCrmProvider>

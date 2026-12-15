@@ -18,6 +18,8 @@ import { Button } from '../ui/Button.tsx';
 interface GroupProductPickerModalProps {
   open: boolean;
   groupName: string;
+  vendorSlug?: string | null;
+  vendorName?: string | null;
   quantityRule?: 'member_choice' | 'equal_fixed';
   fixedQtyPerMember?: number;
   onClose: () => void;
@@ -32,6 +34,8 @@ interface GroupProductPickerModalProps {
 export const GroupProductPickerModal: React.FC<GroupProductPickerModalProps> = ({
   open,
   groupName,
+  vendorSlug = null,
+  vendorName = null,
   quantityRule = 'member_choice',
   fixedQtyPerMember = 1,
   onClose,
@@ -52,6 +56,7 @@ export const GroupProductPickerModal: React.FC<GroupProductPickerModalProps> = (
   const { products, isLoading } = useCatalogProducts({
     query: search,
     categorySlug,
+    vendorSlug: vendorSlug || undefined,
     limit: 40,
     allowDemoFill: false,
   });
@@ -128,7 +133,7 @@ export const GroupProductPickerModal: React.FC<GroupProductPickerModalProps> = (
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand">
               <ShoppingBasket className="h-3.5 w-3.5" />
-              Add Any Foodstuff
+              {vendorName ? `Store: ${vendorName}` : 'Add Any Foodstuff'}
             </div>
             <h2 className="truncate font-display text-lg font-bold text-ink">
               Pick items for {groupName}
