@@ -113,6 +113,10 @@ describe('Phase 0 Static Security Guardrails', () => {
     }
   });
 
+  it('never schema-qualifies SQL keyword expressions in Migration 0012', () => {
+    expect(migration0012).not.toMatch(/pg_catalog\.(nullif|substring|char_length|right)\s*\(/i);
+  });
+
   it('ships browser security headers (HSTS, CSP, frame-ancestors none, nosniff)', () => {
     const headersFile = fs.readFileSync(path.join(ROOT, 'public/_headers'), 'utf8');
     expect(headersFile).toContain('Strict-Transport-Security:');

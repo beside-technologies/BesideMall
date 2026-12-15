@@ -32,7 +32,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
   SELECT COALESCE(
-    (pg_catalog.nullif(pg_catalog.current_setting('request.jwt.claims', true), '')::jsonb ->> 'aal'),
+    (NULLIF(pg_catalog.current_setting('request.jwt.claims', true), '')::jsonb ->> 'aal'),
     'aal1'
   ) = 'aal2';
 $$;
@@ -343,8 +343,8 @@ BEGIN
     v.pickup_state, v.pickup_city, v.pickup_address, v.hub_zone_code,
     v.settlement_bank_name, v.settlement_account_name,
     CASE
-      WHEN v.settlement_account_number IS NOT NULL AND pg_catalog.char_length(v.settlement_account_number) >= 4
-        THEN '******' || pg_catalog.right(v.settlement_account_number, 4)
+      WHEN v.settlement_account_number IS NOT NULL AND pg_catalog.length(v.settlement_account_number) >= 4
+        THEN '******' || SUBSTRING(v.settlement_account_number FROM pg_catalog.length(v.settlement_account_number) - 3 FOR 4)
       ELSE NULL
     END AS settlement_account_masked,
     v.commission_pct, v.status, v.supplier_type, v.fulfillment_mode,
@@ -849,7 +849,7 @@ BEGIN
     NEW.reviewed_at := NULL;
     NEW.review_note := NULL;
     NEW.ndpa_consent_at := COALESCE(NEW.ndpa_consent_at, now());
-    NEW.ndpa_consent_version := COALESCE(pg_catalog.nullif(pg_catalog.btrim(NEW.ndpa_consent_version), ''), 'NDPA-GAID-2026-v1');
+    NEW.ndpa_consent_version := COALESCE(NULLIF(pg_catalog.btrim(NEW.ndpa_consent_version), ''), 'NDPA-GAID-2026-v1');
   END IF;
   RETURN NEW;
 END;
@@ -1251,8 +1251,8 @@ BEGIN
     RAISE EXCEPTION 'Order total is below the Lock & Pay minimum threshold';
   END IF;
 
-  v_order_number := 'BM-' || pg_catalog.upper(pg_catalog.substring(pg_catalog.replace(pg_catalog.gen_random_uuid()::TEXT, '-', '') FROM 1 FOR 8));
-  v_pay_ref := 'BM-PAY-' || pg_catalog.upper(pg_catalog.substring(pg_catalog.replace(pg_catalog.gen_random_uuid()::TEXT, '-', '') FROM 1 FOR 10));
+  v_order_number := 'BM-' || pg_catalog.upper(SUBSTRING(pg_catalog.replace(pg_catalog.gen_random_uuid()::TEXT, '-', '') FROM 1 FOR 8));
+  v_pay_ref := 'BM-PAY-' || pg_catalog.upper(SUBSTRING(pg_catalog.replace(pg_catalog.gen_random_uuid()::TEXT, '-', '') FROM 1 FOR 10));
   v_hold_expires := now() + (COALESCE(v_plat.stock_hold_minutes, 60) || ' minutes')::INTERVAL;
 
   INSERT INTO public.orders (
@@ -1310,7 +1310,7 @@ BEGIN
   END IF;
 
   IF p_order_mode IN ('gift_direct', 'gift_claim', 'chip_in_gift') THEN
-    v_gift_code := 'BM-GIFT-' || pg_catalog.upper(pg_catalog.substring(pg_catalog.replace(pg_catalog.gen_random_uuid()::TEXT, '-', '') FROM 1 FOR 12));
+    v_gift_code := 'BM-GIFT-' || pg_catalog.upper(SUBSTRING(pg_catalog.replace(pg_catalog.gen_random_uuid()::TEXT, '-', '') FROM 1 FOR 12));
     INSERT INTO public.gift_drops (
       gift_code, order_id, sender_user_id, mode, sender_display_name,
       recipient_name, recipient_phone, gift_message, hide_prices,
@@ -1329,7 +1329,7 @@ BEGIN
   END IF;
 
   IF p_order_mode = 'pay_for_me' THEN
-    v_pfm_code := 'BM-PFM-' || pg_catalog.upper(pg_catalog.substring(pg_catalog.replace(pg_catalog.gen_random_uuid()::TEXT, '-', '') FROM 1 FOR 12));
+    v_pfm_code := 'BM-PFM-' || pg_catalog.upper(SUBSTRING(pg_catalog.replace(pg_catalog.gen_random_uuid()::TEXT, '-', '') FROM 1 FOR 12));
     INSERT INTO public.pay_for_me_links (share_code, requester_user_id, order_id, expires_at)
     VALUES (v_pfm_code, p_buyer_user_id, v_order_id, v_hold_expires);
   END IF;
@@ -2020,12 +2020,13 @@ BEGIN
 END;
 $$;
 
+DROP FUNCTION IF EXISTS private.consume_maker_checker_approval(UUID, TEXT, TEXT);
 CREATE OR REPLACE FUNCTION private.consume_maker_checker_approval(
   p_approval_id UUID,
   p_expected_action TEXT,
   p_expected_entity_id TEXT
 )
-RETURNS RECORD
+RETURNS UUID
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
@@ -2062,7 +2063,7 @@ BEGIN
   SET executed_at = now()
   WHERE id = p_approval_id;
 
-  RETURN v_row;
+  RETURN v_row.id;
 END;
 $$;
 
