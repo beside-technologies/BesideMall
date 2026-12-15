@@ -251,18 +251,21 @@ SELECT throws_ok(
 );
 
 -- Create valid solo order as buyer
-CREATE TEMP TABLE _pgtap_ord AS
-SELECT public.create_order_with_stock_hold(
-  '55555555-5555-4555-8555-555555555555',
-  NULL, 'solo', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 1,
-  'ZONE_1_METRO', 'Lagos', 'Yaba', '12 Way'
-) AS res;
+SELECT set_config(
+  'pgtap.ord_res',
+  public.create_order_with_stock_hold(
+    '55555555-5555-4555-8555-555555555555',
+    NULL, 'solo', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 1,
+    'ZONE_1_METRO', 'Lagos', 'Yaba', '12 Way'
+  )::TEXT,
+  true
+);
 
 -- Vendor cannot mark unpaid order ready_for_pickup (S1)
 SELECT set_config('request.jwt.claims', '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated","aal":"aal1"}', true);
 SELECT throws_ok(
   $$ SELECT public.vendor_mark_ready_for_pickup(
-       (SELECT (res->>'order_id')::uuid FROM _pgtap_ord),
+       (current_setting('pgtap.ord_res')::jsonb ->> 'order_id')::uuid,
        'besidemall/dispatch-proofs/33333333-3333-4333-8333-333333333333/scale.jpg',
        25000
      ) $$,
@@ -280,7 +283,7 @@ SELECT is(
   (
     SELECT public.apply_payment_webhook(
       'paystack', 'evt-pgtap-partial-1', 'charge.success',
-      (SELECT res->>'payment_reference' FROM _pgtap_ord),
+      (current_setting('pgtap.ord_res')::jsonb ->> 'payment_reference'),
       100000, 'NGN', 'success', '{}'::jsonb
     ) ->> 'order_status'
   ),
@@ -293,8 +296,8 @@ SELECT is(
   (
     SELECT public.apply_payment_webhook(
       'paystack', 'evt-pgtap-full-2', 'charge.success',
-      (SELECT res->>'payment_reference' FROM _pgtap_ord),
-      ((SELECT (res->>'total_kobo')::bigint FROM _pgtap_ord) - 100000),
+      (current_setting('pgtap.ord_res')::jsonb ->> 'payment_reference'),
+      ((current_setting('pgtap.ord_res')::jsonb ->> 'total_kobo')::bigint - 100000),
       'NGN', 'success', '{}'::jsonb
     ) ->> 'order_status'
   ),
@@ -306,8 +309,8 @@ SELECT is(
   (
     SELECT public.apply_payment_webhook(
       'paystack', 'evt-pgtap-full-2', 'charge.success',
-      (SELECT res->>'payment_reference' FROM _pgtap_ord),
-      ((SELECT (res->>'total_kobo')::bigint FROM _pgtap_ord) - 100000),
+      (current_setting('pgtap.ord_res')::jsonb ->> 'payment_reference'),
+      ((current_setting('pgtap.ord_res')::jsonb ->> 'total_kobo')::bigint - 100000),
       'NGN', 'success', '{}'::jsonb
     ) ->> 'deduplicated'
   ),
@@ -318,19 +321,22 @@ SELECT is(
 -- Vendor marks ready -> rider accepts -> 5 invalid pickup codes lock out -> skip-to-deliver rejected
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated","aal":"aal1"}', true);
-CREATE TEMP TABLE _pgtap_assign AS
-SELECT public.vendor_mark_ready_for_pickup(
-  (SELECT (res->>'order_id')::uuid FROM _pgtap_ord),
-  'besidemall/dispatch-proofs/33333333-3333-4333-8333-333333333333/scale.jpg',
-  25000
-) AS res;
+SELECT set_config(
+  'pgtap.assign_res',
+  public.vendor_mark_ready_for_pickup(
+    (current_setting('pgtap.ord_res')::jsonb ->> 'order_id')::uuid,
+    'besidemall/dispatch-proofs/33333333-3333-4333-8333-333333333333/scale.jpg',
+    25000
+  )::TEXT,
+  true
+);
 
 SELECT set_config('request.jwt.claims', '{"sub":"66666666-6666-4666-8666-666666666666","role":"authenticated","aal":"aal1"}', true);
-SELECT public.rider_accept_assignment((SELECT (res->>'assignment_id')::uuid FROM _pgtap_assign));
+SELECT public.rider_accept_assignment((current_setting('pgtap.assign_res')::jsonb ->> 'assignment_id')::uuid);
 
 SELECT throws_ok(
   $$ SELECT public.rider_complete_delivery(
-       (SELECT (res->>'assignment_id')::uuid FROM _pgtap_assign),
+       (current_setting('pgtap.assign_res')::jsonb ->> 'assignment_id')::uuid,
        '000000',
        'besidemall/dispatch-proofs/66666666-6666-4666-8666-666666666666/pod.jpg'
      ) $$,
@@ -339,12 +345,12 @@ SELECT throws_ok(
 );
 
 -- 5 failed pickup attempts trigger persistent lockout
-SELECT public.rider_confirm_pickup((SELECT (res->>'assignment_id')::uuid FROM _pgtap_assign), '000001', 'intact');
-SELECT public.rider_confirm_pickup((SELECT (res->>'assignment_id')::uuid FROM _pgtap_assign), '000002', 'intact');
-SELECT public.rider_confirm_pickup((SELECT (res->>'assignment_id')::uuid FROM _pgtap_assign), '000003', 'intact');
-SELECT public.rider_confirm_pickup((SELECT (res->>'assignment_id')::uuid FROM _pgtap_assign), '000004', 'intact');
+SELECT public.rider_confirm_pickup((current_setting('pgtap.assign_res')::jsonb ->> 'assignment_id')::uuid, '000001', 'intact');
+SELECT public.rider_confirm_pickup((current_setting('pgtap.assign_res')::jsonb ->> 'assignment_id')::uuid, '000002', 'intact');
+SELECT public.rider_confirm_pickup((current_setting('pgtap.assign_res')::jsonb ->> 'assignment_id')::uuid, '000003', 'intact');
+SELECT public.rider_confirm_pickup((current_setting('pgtap.assign_res')::jsonb ->> 'assignment_id')::uuid, '000004', 'intact');
 SELECT is(
-  (SELECT public.rider_confirm_pickup((SELECT (res->>'assignment_id')::uuid FROM _pgtap_assign), '000005', 'intact') ->> 'locked'),
+  (SELECT public.rider_confirm_pickup((current_setting('pgtap.assign_res')::jsonb ->> 'assignment_id')::uuid, '000005', 'intact') ->> 'locked'),
   'true',
   'rider_confirm_pickup locks out after 5 wrong attempts'
 );
@@ -360,19 +366,23 @@ SELECT throws_ok(
 );
 
 SELECT set_config('request.jwt.claims', '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","aal":"aal2"}', true);
-CREATE TEMP TABLE _pgtap_mc AS
-SELECT public.request_maker_checker_approval(
-  'manual_ledger_credit',
-  '55555555-5555-4555-8555-555555555555',
-  'Test manual credit',
-  '{"delta_kobo":100000}'::jsonb
-) AS res;
+SELECT set_config(
+  'pgtap.mc_res',
+  public.request_maker_checker_approval(
+    'manual_ledger_credit',
+    '55555555-5555-4555-8555-555555555555',
+    'Test manual credit',
+    '{"delta_kobo":100000}'::jsonb
+  )::TEXT,
+  true
+);
 
 SELECT throws_ok(
-  $$ SELECT public.decide_maker_checker_approval((SELECT (res->>'approval_id')::uuid FROM _pgtap_mc), 'approved', 'Self') $$,
+  $$ SELECT public.decide_maker_checker_approval((current_setting('pgtap.mc_res')::jsonb ->> 'approval_id')::uuid, 'approved', 'Self') $$,
   NULL,
   'maker cannot approve own maker-checker request'
 );
 
+RESET ROLE;
 SELECT * FROM finish();
 ROLLBACK;
