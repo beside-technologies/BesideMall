@@ -98,8 +98,15 @@ STABLE
 SET search_path = ''
 AS $$
   SELECT
-    pg_catalog.current_setting('role', true) IN ('service_role', 'postgres', 'supabase_admin')
-    OR COALESCE(pg_catalog.current_setting('request.jwt.claim.role', true), '') = 'service_role';
+    (
+      pg_catalog.current_setting('role', true) IN ('service_role', 'postgres', 'supabase_admin')
+      OR (
+        COALESCE(pg_catalog.current_setting('role', true), 'none') = 'none'
+        AND session_user IN ('postgres', 'supabase_admin', 'service_role')
+      )
+      OR COALESCE(pg_catalog.current_setting('request.jwt.claim.role', true), '') = 'service_role'
+    )
+    AND COALESCE(pg_catalog.current_setting('role', true), 'none') NOT IN ('anon', 'authenticated');
 $$;
 
 -- Non-recursive SECURITY DEFINER ownership helpers (prevent mutual RLS recursion between orders & delivery_assignments)
@@ -2026,7 +2033,7 @@ CREATE OR REPLACE FUNCTION private.consume_maker_checker_approval(
   p_expected_action TEXT,
   p_expected_entity_id TEXT
 )
-RETURNS UUID
+RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
@@ -2062,8 +2069,6 @@ BEGIN
   UPDATE public.maker_checker_approvals
   SET executed_at = now()
   WHERE id = p_approval_id;
-
-  RETURN v_row.id;
 END;
 $$;
 
