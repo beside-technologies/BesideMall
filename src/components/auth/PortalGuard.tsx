@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase.ts';
@@ -32,6 +32,7 @@ export const PortalGuard: React.FC<PortalGuardProps> = ({
   children,
 }) => {
   const { user, loading } = useAuth();
+  const location = useLocation();
   const failClosedUnconfigured = shouldFailClosedPortal(
     import.meta.env.PROD,
     isSupabaseConfigured
@@ -166,7 +167,7 @@ export const PortalGuard: React.FC<PortalGuardProps> = ({
           </p>
           <div className="mt-5 flex justify-center gap-3">
             <Link
-              to="/auth"
+              to={`/auth?next=${encodeURIComponent(location.pathname)}`}
               className="rounded-brand bg-brand px-5 py-2.5 text-xs font-semibold text-white hover:bg-brand-hover"
             >
               Sign In with Email Code

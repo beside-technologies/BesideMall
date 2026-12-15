@@ -7,10 +7,14 @@ import {
   Copy,
   ExternalLink,
   Gift,
+  LogOut,
   MapPin,
   Navigation,
   Package,
   RotateCcw,
+  ShieldCheck,
+  Store,
+  Truck,
   Upload,
   XCircle,
 } from 'lucide-react';
@@ -39,6 +43,7 @@ import {
   useOrderLiveTracking,
 } from '../../hooks/useAnalytics.ts';
 import { useApplyReferralCode, useMyReferralCode } from '../../hooks/useGrowth.ts';
+import { useMyPortalAccess } from '../../hooks/usePortalAccess.ts';
 
 const TIMELINE_STEPS = [
   { key: 'placed', label: 'Placed' },
@@ -76,7 +81,8 @@ function getStepIndex(status: string): number {
 
 export const AccountWalletPage: React.FC = () => {
   const { selectedState, setSelectedState, bankAccounts, platformSettings } = useSettings();
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
+  const { data: portalAccess } = useMyPortalAccess(user?.id);
   const { addItem, setDrawerOpen } = useCart();
 
   useOrdersRealtimeSync(Boolean(user));
@@ -262,11 +268,63 @@ export const AccountWalletPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
-      <h1 className="text-2xl font-bold text-ink">My Orders &amp; Delivery Profile</h1>
-      <p className="mt-1 text-sm text-ink-muted">
-        Track live order status, view rider GPS location during delivery, submit bank transfer
-        proofs, and reorder in one tap.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-ink">My Orders &amp; Delivery Profile</h1>
+          <p className="mt-1 text-sm text-ink-muted">
+            {user
+              ? `Signed in as ${user.email}`
+              : 'Track live order status, submit bank transfer proofs, and manage your delivery address.'}
+          </p>
+        </div>
+
+        {user ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {portalAccess?.canAccessAdmin && (
+              <Link
+                to="/admin"
+                className="inline-flex items-center gap-1.5 rounded-brand bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Admin Portal
+              </Link>
+            )}
+            {portalAccess?.isVendor && (
+              <Link
+                to="/vendor"
+                className="inline-flex items-center gap-1.5 rounded-brand border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-soft"
+              >
+                <Store className="h-3.5 w-3.5 text-brand" />
+                Vendor Portal
+              </Link>
+            )}
+            {portalAccess?.isRider && (
+              <Link
+                to="/rider"
+                className="inline-flex items-center gap-1.5 rounded-brand border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-soft"
+              >
+                <Truck className="h-3.5 w-3.5 text-brand" />
+                Rider Portal
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="inline-flex items-center gap-1.5 rounded-brand border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-muted hover:border-danger/40 hover:text-danger"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign Out
+            </button>
+          </div>
+        ) : (
+          <Link
+            to="/auth?next=%2Faccount"
+            className="inline-flex items-center rounded-brand bg-brand px-4 py-2 text-xs font-semibold text-brand-ink hover:bg-brand-hover"
+          >
+            Sign In to View Orders
+          </Link>
+        )}
+      </div>
 
       {user && customerStats && (
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
