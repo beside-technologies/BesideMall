@@ -3,8 +3,11 @@ import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
   MapPin,
+  Navigation,
   Package,
+  RotateCcw,
   Upload,
   XCircle,
 } from 'lucide-react';
@@ -19,6 +22,7 @@ import {
 import { uploadBesideMallFile } from '../../lib/storage.ts';
 import { useSettings } from '../../context/SettingsContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { useCart } from '../../context/CartContext.tsx';
 import {
   useBuyerCancelUnpaidOrder,
   useMyOrders,
@@ -26,6 +30,11 @@ import {
   useSubmitBankTransferProof,
   type BuyerOrderRow,
 } from '../../hooks/useOrders.ts';
+import {
+  useCustomerAnalytics,
+  useFetchReorderItems,
+  useOrderLiveTracking,
+} from '../../hooks/useAnalytics.ts';
 
 const TIMELINE_STEPS = [
   { key: 'placed', label: 'Placed' },
@@ -64,13 +73,19 @@ function getStepIndex(status: string): number {
 export const AccountWalletPage: React.FC = () => {
   const { selectedState, setSelectedState, bankAccounts, platformSettings } = useSettings();
   const { user } = useAuth();
+  const { addItem, setDrawerOpen } = useCart();
 
   useOrdersRealtimeSync(Boolean(user));
   const { data: orders = [], isLoading: loadingOrders, error: ordersError } = useMyOrders(
     Boolean(user)
   );
+  const { data: customerStats } = useCustomerAnalytics(Boolean(user));
   const submitProof = useSubmitBankTransferProof();
   const cancelOrder = useBuyerCancelUnpaidOrder();
+  const fetchReorder = useFetchReorderItems();
+
+  const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
+  const { data: liveTrack } = useOrderLiveTracking(trackingOrderId);
 
   const [addressForm, setAddressForm] = useState<SavedDeliveryAddress>({
     fullName: '',
@@ -203,12 +218,75 @@ export const AccountWalletPage: React.FC = () => {
     }
   };
 
+  const handleReorder = async (ord: BuyerOrderRow) => {
+    setOrderNotice(null);
+    try {
+      const reorderItems = await fetchReorder.mutateAsync(ord.id);
+      if (reorderItems.length === 0) {
+        setOrderNotice({
+          type: 'err',
+          text: 'Items from this order are currently out of stock or unpublished.',
+        });
+        return;
+      }
+      for (const item of reorderItems) {
+        addItem({
+          key: `${item.product_id}-${item.variant_id}-solo`,
+          productId: item.product_id,
+          variantId: item.variant_id,
+          title: item.title,
+          variantLabel: item.variant_label,
+          mode: 'solo',
+          qty: Math.min(item.qty, item.available_stock),
+          unitPriceKobo: item.unit_price_kobo,
+          weightGrams: item.weight_grams,
+        });
+      }
+      setDrawerOpen(true);
+    } catch (err) {
+      setOrderNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to load reorder items.',
+      });
+    }
+  };
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
       <h1 className="text-2xl font-bold text-ink">My Orders &amp; Delivery Profile</h1>
       <p className="mt-1 text-sm text-ink-muted">
-        Track live order status, submit bank transfer proofs, and manage your default address.
+        Track live order status, view rider GPS location during delivery, submit bank transfer
+        proofs, and reorder in one tap.
       </p>
+
+      {user && customerStats && (
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-xl border border-line bg-surface p-3.5 text-xs">
+            <span className="text-ink-muted">Spend This Month</span>
+            <p className="tabular-naira mt-1 text-base font-bold text-brand">
+              {formatNairaFromKobo(customerStats.spend_this_month_kobo)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-3.5 text-xs">
+            <span className="text-ink-muted">Lifetime Spend</span>
+            <p className="tabular-naira mt-1 text-base font-bold text-ink">
+              {formatNairaFromKobo(customerStats.lifetime_spend_kobo)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-3.5 text-xs">
+            <span className="text-ink-muted">Active Orders</span>
+            <p className="tabular-naira mt-1 text-base font-bold text-ink">
+              {customerStats.active_orders}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-3.5 text-xs">
+            <span className="text-ink-muted">Delivered Orders</span>
+            <p className="tabular-naira mt-1 text-base font-bold text-emerald">
+              {customerStats.delivered_orders}
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="mt-6 grid gap-6 md:grid-cols-12">
         {/* Left column: Wallet + Default Delivery Address */}
@@ -498,30 +576,97 @@ export const AccountWalletPage: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Actions for Unpaid Orders */}
-                  {(canSubmitProof || canCancel) && (
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      {canSubmitProof && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPayingOrderId(isPayingThis ? null : ord.id);
-                            setSenderName(addressForm.fullName || '');
-                          }}
-                          className="rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-brand-ink hover:bg-brand-hover"
-                        >
-                          {isPayingThis ? 'Close Transfer Form' : 'Submit Bank Transfer Proof'}
-                        </button>
-                      )}
-                      {canCancel && (
-                        <button
-                          type="button"
-                          disabled={cancelOrder.isPending}
-                          onClick={() => handleCancelOrder(ord)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
-                        >
-                          <XCircle className="h-3.5 w-3.5" /> Cancel Unpaid Order
-                        </button>
+                  {/* Actions: Transfer Proof, Live Rider Tracking, Reorder, Cancel */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {canSubmitProof && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayingOrderId(isPayingThis ? null : ord.id);
+                          setSenderName(addressForm.fullName || '');
+                        }}
+                        className="rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-brand-ink hover:bg-brand-hover"
+                      >
+                        {isPayingThis ? 'Close Transfer Form' : 'Submit Bank Transfer Proof'}
+                      </button>
+                    )}
+
+                    {['rider_assigned', 'picked_up', 'in_transit'].includes(ord.status) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTrackingOrderId((cur) => (cur === ord.id ? null : ord.id))
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-brand bg-brand/5 px-3 py-2 text-xs font-semibold text-brand hover:bg-brand/10"
+                      >
+                        <Navigation className="h-3.5 w-3.5" />
+                        {trackingOrderId === ord.id ? 'Hide Rider Map' : 'Track Rider on Map'}
+                      </button>
+                    )}
+
+                    {['delivered', 'completed', 'cancelled'].includes(ord.status) && (
+                      <button
+                        type="button"
+                        disabled={fetchReorder.isPending}
+                        onClick={() => handleReorder(ord)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-line bg-bg px-3 py-2 text-xs font-semibold text-ink hover:border-brand disabled:opacity-50"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Reorder
+                      </button>
+                    )}
+
+                    {canCancel && (
+                      <button
+                        type="button"
+                        disabled={cancelOrder.isPending}
+                        onClick={() => handleCancelOrder(ord)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                      >
+                        <XCircle className="h-3.5 w-3.5" /> Cancel Unpaid Order
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Live Rider GPS Map Panel (Visible only while order is actively in transit) */}
+                  {trackingOrderId === ord.id && liveTrack && (
+                    <div className="space-y-2.5 rounded-xl border border-brand/30 bg-bg p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-semibold text-ink">
+                            Rider: {liveTrack.rider_first_name || 'Assigned Rider'} (
+                            {liveTrack.vehicle_type?.toUpperCase() || 'DISPATCH'}
+                            {liveTrack.plate_number ? ` · ${liveTrack.plate_number}` : ''})
+                          </p>
+                          <p className="text-[11px] text-ink-muted">
+                            {liveTrack.last_ping_at
+                              ? `Last GPS update: ${new Date(liveTrack.last_ping_at).toLocaleTimeString()}`
+                              : 'Waiting for rider to share first GPS ping...'}
+                          </p>
+                        </div>
+                        {liveTrack.last_lat !== null && liveTrack.last_lng !== null && (
+                          <a
+                            href={`https://www.google.com/maps?q=${liveTrack.last_lat},${liveTrack.last_lng}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-brand px-2.5 py-1.5 text-[11px] font-semibold text-brand-ink hover:bg-brand-hover"
+                          >
+                            Open Google Maps <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
+
+                      {liveTrack.last_lat !== null && liveTrack.last_lng !== null ? (
+                        <iframe
+                          title={`Live rider location for ${ord.order_number}`}
+                          src={`https://www.openstreetmap.org/export/embed.html?bbox=${liveTrack.last_lng - 0.01},${liveTrack.last_lat - 0.01},${liveTrack.last_lng + 0.01},${liveTrack.last_lat + 0.01}&layer=mapnik&marker=${liveTrack.last_lat},${liveTrack.last_lng}`}
+                          className="h-48 w-full rounded-lg border border-line"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <p className="rounded-lg bg-surface p-3 text-[11px] text-ink-muted">
+                          Your rider has accepted the order. Live map pin will appear here as soon
+                          as they tap Auto-GPS or Ping GPS.
+                        </p>
                       )}
                     </div>
                   )}

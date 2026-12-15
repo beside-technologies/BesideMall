@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Camera,
@@ -6,6 +6,7 @@ import {
   MapPin,
   Navigation,
   Power,
+  Radio,
   Send,
   Wallet,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ import {
   useRiderToggleAvailability,
   useSendHandoffMessage,
 } from '../../hooks/useLogistics.ts';
+import { resolveDateRange, useRiderAnalytics } from '../../hooks/useAnalytics.ts';
 
 export const RiderPortalPage: React.FC = () => {
   useLogisticsRealtimeSync(true);
@@ -45,7 +47,36 @@ export const RiderPortalPage: React.FC = () => {
   const [podPaths, setPodPaths] = useState<Record<string, string>>({});
   const [podUploading, setPodUploading] = useState<Record<string, boolean>>({});
   const [chatDrafts, setChatDrafts] = useState<Record<string, string>>({});
+  const [autoGpsAssignmentId, setAutoGpsAssignmentId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const { fromIso, toIso } = useMemo(() => resolveDateRange('30d'), []);
+  const { data: riderStats } = useRiderAnalytics(fromIso, toIso, Boolean(data?.agent));
+
+  // Foreground 10-second GPS Auto-Ping while Rider Portal tab stays open on an active run
+  useEffect(() => {
+    if (!autoGpsAssignmentId || !navigator.geolocation) return;
+
+    const sendSinglePing = () => {
+      if (document.visibilityState === 'hidden') return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          void pingLocation.mutateAsync({
+            assignmentId: autoGpsAssignmentId,
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracyM: pos.coords.accuracy,
+          }).catch(() => {});
+        },
+        () => {},
+        { enableHighAccuracy: true, timeout: 7000 }
+      );
+    };
+
+    sendSinglePing();
+    const timer = window.setInterval(sendSinglePing, 10_000);
+    return () => window.clearInterval(timer);
+  }, [autoGpsAssignmentId]);
 
   if (isLoading) {
     return (
@@ -215,6 +246,38 @@ export const RiderPortalPage: React.FC = () => {
         </div>
       )}
 
+      {/* Live 30-Day Earnings & Performance Analytics Strip */}
+      {riderStats?.kpis && (
+        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-xl border border-line bg-surface p-4 text-xs">
+            <p className="text-ink-muted">Earnings Today</p>
+            <p className="tabular-naira mt-1 text-lg font-bold text-emerald">
+              {formatNairaFromKobo(riderStats.kpis.earnings_today_kobo)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-4 text-xs">
+            <p className="text-ink-muted">30-Day Earnings ({riderStats.kpis.trips_completed} trips)</p>
+            <p className="tabular-naira mt-1 text-lg font-bold text-ink">
+              {formatNairaFromKobo(riderStats.kpis.earnings_period_kobo)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-4 text-xs">
+            <p className="text-ink-muted">Acceptance / On-Time</p>
+            <p className="tabular-naira mt-1 text-lg font-bold text-brand">
+              {Number(riderStats.kpis.acceptance_rate_pct).toFixed(0)}% /{' '}
+              {Number(riderStats.kpis.on_time_rate_pct).toFixed(0)}%
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-4 text-xs">
+            <p className="text-ink-muted">Pending / Paid Payouts</p>
+            <p className="tabular-naira mt-1 text-sm font-bold text-ink">
+              {formatNairaFromKobo(riderStats.kpis.pending_payout_kobo)} /{' '}
+              {formatNairaFromKobo(riderStats.kpis.paid_payout_kobo)}
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-8 lg:grid-cols-12">
         {/* Left: Targeted Dispatch Offers & Active Trips */}
         <div className="space-y-6 lg:col-span-8">
@@ -343,16 +406,34 @@ export const RiderPortalPage: React.FC = () => {
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {['accepted', 'en_route_pickup', 'picked_up', 'in_transit'].includes(job.status) && (
-                    <button
-                      type="button"
-                      disabled={pingLocation.isPending}
-                      onClick={() => handleGpsPing(job.assignment_id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-brand/40 bg-brand/5 px-2.5 py-1.5 font-semibold text-brand hover:bg-brand/10"
-                    >
-                      <Navigation className="h-3 w-3" /> Ping GPS
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAutoGpsAssignmentId((cur) =>
+                            cur === job.assignment_id ? null : job.assignment_id
+                          )
+                        }
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-semibold transition ${
+                          autoGpsAssignmentId === job.assignment_id
+                            ? 'border-emerald bg-emerald text-white'
+                            : 'border-line bg-bg text-ink hover:border-brand'
+                        }`}
+                      >
+                        <Radio className="h-3 w-3" />
+                        {autoGpsAssignmentId === job.assignment_id ? 'Auto-GPS ON (10s)' : 'Auto-GPS'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pingLocation.isPending}
+                        onClick={() => handleGpsPing(job.assignment_id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-brand/40 bg-brand/5 px-2.5 py-1.5 font-semibold text-brand hover:bg-brand/10"
+                      >
+                        <Navigation className="h-3 w-3" /> Ping Now
+                      </button>
+                    </>
                   )}
                   <span className="rounded-md bg-surface-soft px-2.5 py-1 font-semibold uppercase text-brand">
                     {job.status.replace(/_/g, ' ')}

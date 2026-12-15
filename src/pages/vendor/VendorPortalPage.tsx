@@ -2,11 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  BarChart3,
   Camera,
   Check,
   CheckCircle2,
   ClipboardList,
   Copy,
+  Download,
   Edit3,
   Eye,
   EyeOff,
@@ -16,6 +18,16 @@ import {
   Share2,
   Trash2,
 } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { buildCsvDownload } from '../../lib/financialGuards.ts';
 import { useSettings } from '../../context/SettingsContext.tsx';
 import {
   formatNairaFromKobo,
@@ -43,8 +55,13 @@ import {
   useVendorStartPreparing,
 } from '../../hooks/useOrders.ts';
 import { useVendorMarkReadyForPickup } from '../../hooks/useLogistics.ts';
+import {
+  resolveDateRange,
+  useVendorAnalytics,
+  type DateRangePreset,
+} from '../../hooks/useAnalytics.ts';
 
-type VendorTab = 'catalog' | 'orders' | 'form';
+type VendorTab = 'catalog' | 'orders' | 'analytics' | 'form';
 
 interface VariantDraft {
   id?: string;
@@ -80,6 +97,12 @@ export const VendorPortalPage: React.FC = () => {
   const [readyWeightDrafts, setReadyWeightDrafts] = useState<Record<string, string>>({});
   const [readyPhotoDrafts, setReadyPhotoDrafts] = useState<Record<string, string>>({});
   const [readyCodes, setReadyCodes] = useState<Record<string, string>>({});
+  const [analyticsPreset, setAnalyticsPreset] = useState<DateRangePreset>('30d');
+  const { fromIso: vFrom, toIso: vTo } = useMemo(
+    () => resolveDateRange(analyticsPreset),
+    [analyticsPreset]
+  );
+  const { data: vendorAnalytics } = useVendorAnalytics(vFrom, vTo, Boolean(data?.vendor));
 
   const [activeTab, setActiveTab] = useState<VendorTab>('catalog');
   const [copiedStore, setCopiedStore] = useState(false);
@@ -454,6 +477,17 @@ export const VendorPortalPage: React.FC = () => {
             }`}
           >
             <ClipboardList className="h-3.5 w-3.5" /> Incoming Orders ({vendorOrders.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('analytics')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+              activeTab === 'analytics'
+                ? 'bg-brand text-brand-ink'
+                : 'bg-surface text-ink-muted hover:text-ink'
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5" /> Sales Analytics
           </button>
           <button
             type="button"
@@ -885,7 +919,157 @@ export const VendorPortalPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: ADD / EDIT PRODUCT FORM */}
+      {/* TAB 3: VENDOR SALES ANALYTICS & LOW-STOCK ALERTS */}
+      {activeTab === 'analytics' && (
+        <div className="space-y-5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex gap-2">
+              {(['today', '7d', '30d'] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setAnalyticsPreset(p)}
+                  className={`rounded-lg px-3 py-1.5 font-semibold ${
+                    analyticsPreset === p
+                      ? 'bg-brand text-brand-ink'
+                      : 'bg-surface text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {p === 'today' ? 'Today' : p === '7d' ? '7 Days' : '30 Days'}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={!vendorAnalytics || vendorAnalytics.daily.length === 0}
+              onClick={() => {
+                if (!vendorAnalytics) return;
+                buildCsvDownload(
+                  `besidemall-vendor-${vendor.slug}-${analyticsPreset}.csv`,
+                  ['Date', 'Orders', 'Revenue (Naira)'],
+                  vendorAnalytics.daily.map((d) => [
+                    d.day,
+                    String(d.orders),
+                    (d.revenue_kobo / 100).toFixed(2),
+                  ])
+                );
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 font-semibold text-ink hover:border-brand disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" /> Export Sales CSV
+            </button>
+          </div>
+
+          {vendorAnalytics && (
+            <>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-line bg-surface p-4">
+                  <p className="text-ink-muted">Gross Revenue</p>
+                  <p className="tabular-naira mt-1 text-lg font-bold text-ink">
+                    {formatNairaFromKobo(vendorAnalytics.kpis.gross_revenue_kobo)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-line bg-surface p-4">
+                  <p className="text-ink-muted">Avg Basket ({vendorAnalytics.kpis.total_orders} orders)</p>
+                  <p className="tabular-naira mt-1 text-lg font-bold text-brand">
+                    {formatNairaFromKobo(vendorAnalytics.kpis.avg_basket_kobo)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-line bg-surface p-4">
+                  <p className="text-ink-muted">Pending / Paid Payouts</p>
+                  <p className="tabular-naira mt-1 text-sm font-bold text-emerald">
+                    {formatNairaFromKobo(vendorAnalytics.kpis.pending_payout_kobo)} /{' '}
+                    {formatNairaFromKobo(vendorAnalytics.kpis.paid_payout_kobo)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-line bg-surface p-4">
+                  <p className="text-ink-muted">Customers (Repeat)</p>
+                  <p className="tabular-naira mt-1 text-lg font-bold text-ink">
+                    {vendorAnalytics.kpis.unique_customers} ({vendorAnalytics.kpis.repeat_customers})
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-5 lg:grid-cols-12">
+                <div className="rounded-xl border border-line bg-surface p-5 lg:col-span-7">
+                  <h3 className="text-sm font-bold text-ink">Daily Revenue (₦)</h3>
+                  <div className="mt-3 h-56 w-full">
+                    {vendorAnalytics.daily.length === 0 ? (
+                      <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-line text-ink-muted">
+                        No sales recorded in this period yet.
+                      </div>
+                    ) : (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={vendorAnalytics.daily.map((d) => ({
+                            day: d.day.slice(5),
+                            revenueNaira: Math.round(d.revenue_kobo / 100),
+                          }))}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                          <XAxis dataKey="day" tick={{ fontSize: 11 }} />
+                          <YAxis tick={{ fontSize: 11 }} />
+                          <Tooltip
+                            formatter={(val) => [
+                              `₦${Number(val ?? 0).toLocaleString()}`,
+                              'Revenue',
+                            ]}
+                          />
+                          <Bar dataKey="revenueNaira" fill="#0f766e" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-4 lg:col-span-5">
+                  <div className="rounded-xl border border-line bg-surface p-4">
+                    <h3 className="text-sm font-bold text-ink">Top Products</h3>
+                    <div className="mt-2 space-y-1.5">
+                      {vendorAnalytics.top_products.length === 0 ? (
+                        <p className="text-ink-muted">No product sales yet.</p>
+                      ) : (
+                        vendorAnalytics.top_products.slice(0, 5).map((tp) => (
+                          <div key={tp.product_id} className="flex justify-between">
+                            <span className="truncate pr-2 text-ink">
+                              {tp.title} ({tp.units_sold})
+                            </span>
+                            <span className="tabular-naira shrink-0 font-bold text-brand">
+                              {formatNairaFromKobo(tp.revenue_kobo)}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-line bg-surface p-4">
+                    <h3 className="text-sm font-bold text-ink">Low-Stock Alerts (&le; 5 left)</h3>
+                    <div className="mt-2 space-y-1.5">
+                      {vendorAnalytics.low_stock.length === 0 ? (
+                        <p className="text-emerald">All active packs are well stocked.</p>
+                      ) : (
+                        vendorAnalytics.low_stock.map((ls) => (
+                          <div key={ls.variant_id} className="flex justify-between">
+                            <span className="truncate pr-2 text-ink">
+                              {ls.product_title} ({ls.label})
+                            </span>
+                            <span className="shrink-0 font-bold text-red-600">
+                              {ls.available_stock} left
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: ADD / EDIT PRODUCT FORM */}
       {activeTab === 'form' && (
         <form
           onSubmit={handleSubmitProduct}
