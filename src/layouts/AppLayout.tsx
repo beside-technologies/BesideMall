@@ -4,6 +4,7 @@ import {
   Landmark,
   LogOut,
   Menu,
+  MessageCircle,
   PackageCheck,
   ShieldCheck,
   ShoppingBag,
@@ -124,6 +125,14 @@ export const AppLayout: React.FC = () => {
               </span>
             )}
           </button>
+
+          <Link
+            to="/rooms"
+            className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-brand transition-colors hover:bg-surface-soft"
+          >
+            <MessageCircle className="h-4 w-4 shrink-0" />
+            <span>Buying Rooms</span>
+          </Link>
 
           <Link
             to="/group"

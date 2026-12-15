@@ -6,6 +6,7 @@ import {
   Clock,
   Copy,
   Gift,
+  MessageCircle,
   Plus,
   QrCode,
   Share2,
@@ -478,6 +479,35 @@ export const GroupPoolPage: React.FC = () => {
           <Plus className="h-4 w-4" />
           <span>{showCreate ? 'Close Pool Builder' : 'Start a Buy Together Pool'}</span>
         </Button>
+      </div>
+
+      {/* WhatsApp-Style Buying Rooms Banner */}
+      <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-brand/25 bg-brand/5 p-5">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-brand-ink">
+            <MessageCircle className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-bold text-ink">
+                Want a private WhatsApp-style Buying Group where members pick ANY foodstuff?
+              </h2>
+              <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-bold uppercase text-brand">
+                New
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Create an invite-code room, chat live, let everyone add their own items, and dispatch
+              to either a shared hub or each member’s own doorstep.
+            </p>
+          </div>
+        </div>
+        <Link to="/rooms" className="shrink-0">
+          <Button variant="primary" size="sm">
+            Open Buying Rooms
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Button>
+        </Link>
       </div>
 
       {/* Simple 3-Preset Pool Creator (Guide 4.3) */}

@@ -22,6 +22,9 @@ const ProductDetailPage = lazy(() =>
 const GroupPoolPage = lazy(() =>
   import('./pages/public/GroupPoolPage.tsx').then((m) => ({ default: m.GroupPoolPage }))
 );
+const BuyingGroupsPage = lazy(() =>
+  import('./pages/public/BuyingGroupsPage.tsx').then((m) => ({ default: m.BuyingGroupsPage }))
+);
 const GiftClaimPage = lazy(() =>
   import('./pages/public/GiftClaimPage.tsx').then((m) => ({ default: m.GiftClaimPage }))
 );
@@ -126,6 +129,8 @@ export const App: React.FC = () => (
                             <Route path="/catalog/:slug" element={<ProductDetailPage />} />
                             <Route path="/group" element={<GroupPoolPage />} />
                             <Route path="/group/:poolCode" element={<GroupPoolPage />} />
+                            <Route path="/rooms" element={<BuyingGroupsPage />} />
+                            <Route path="/rooms/:inviteCode" element={<BuyingGroupsPage />} />
                             <Route path="/gift/:giftCode" element={<GiftClaimPage />} />
                             <Route path="/pay-for-me/:code" element={<PayForMePage />} />
                             <Route path="/store/:vendorSlug" element={<VendorStorePage />} />

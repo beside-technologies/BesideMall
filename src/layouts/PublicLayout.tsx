@@ -84,6 +84,12 @@ export const PublicLayout: React.FC = () => {
           </span>
           <div className="hidden items-center gap-5 sm:flex">
             <Link
+              to="/rooms"
+              className="font-medium text-inverse-ink transition-opacity hover:opacity-85"
+            >
+              Buying Rooms
+            </Link>
+            <Link
               to="/group"
               className="text-inverse-muted transition-colors hover:text-inverse-ink"
             >
@@ -310,6 +316,16 @@ export const PublicLayout: React.FC = () => {
             </nav>
             <div className="flex items-center gap-5">
               <NavLink
+                to="/rooms"
+                className={({ isActive }) =>
+                  `py-2.5 text-xs font-semibold transition-colors ${
+                    isActive ? 'text-accent' : 'text-brand hover:text-accent'
+                  }`
+                }
+              >
+                Buying Rooms
+              </NavLink>
+              <NavLink
                 to="/group"
                 className={({ isActive }) =>
                   `py-2.5 text-xs font-medium transition-colors ${
@@ -356,6 +372,12 @@ export const PublicLayout: React.FC = () => {
                   {item.label}
                 </Link>
               ))}
+              <Link
+                to="/rooms"
+                className="rounded-lg border border-brand/30 bg-brand/10 px-3 py-2 text-xs font-semibold text-brand"
+              >
+                Buying Rooms (Groups)
+              </Link>
               <Link
                 to="/group"
                 className="rounded-lg border border-accent/30 bg-tint px-3 py-2 text-xs font-semibold text-accent"
