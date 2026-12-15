@@ -67,7 +67,7 @@ const HERO_SLIDES: HeroSlide[] = [
     id: 'gifts',
     tabLabel: 'Gifts',
     title: 'Send Food Hampers & Gift Drops',
-    subtitle: 'Surprise family, parents, or friends anywhere in Nigeria with sealed foodstuff hampers — hide or show prices.',
+    subtitle: 'Surprise family, parents, or friends anywhere in Nigeria with sealed foodstuff hampers - hide or show prices.',
     to: '/catalog?mode=gift',
     image: '/images/products/food-gift-box.svg',
     categorySlug: 'food-gift-boxes',
@@ -146,7 +146,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'How does payment protection work for bank transfers?',
-    a: 'Payments go into BesideMall’s corporate escrow account—not directly to an unknown seller. Vendors are only settled after delivery is confirmed with your 6-digit handoff code and the inspection window clears.',
+    a: 'Payments go into BesideMall’s corporate escrow account - not directly to an unknown seller. Vendors are only settled after delivery is confirmed with your 6-digit handoff code and the inspection window clears.',
   },
 ];
 
@@ -170,7 +170,7 @@ export const HomePage: React.FC = () => {
 
   useCatalogRealtimeSync();
   usePageSeo({
-    title: 'BesideMall — Fresh Nigerian Foodstuff & Pantry Market',
+    title: 'BesideMall - Fresh Nigerian Foodstuff & Pantry Market',
     canonicalPath: '/',
     jsonLd: {
       '@type': 'WebSite',
@@ -201,7 +201,7 @@ export const HomePage: React.FC = () => {
       return {
         id: p.id,
         tabLabel: p.category_name.split(' ')[0] || 'Featured',
-        title: `${p.title} — ${formatNairaFromKobo(p.solo_price_kobo)}`,
+        title: `${p.title} - ${formatNairaFromKobo(p.solo_price_kobo)}`,
         subtitle: `${p.unit_label || 'Verified pack'} • Supplied by ${p.vendor_name}`,
         to: `/catalog/${p.slug}`,
         image: img,
@@ -443,7 +443,7 @@ export const HomePage: React.FC = () => {
                   Food Gift Drops
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                  Send sealed hampers &amp; staples to parents or friends anywhere in Nigeria — hide
+                  Send sealed hampers &amp; staples to parents or friends anywhere in Nigeria - hide
                   or show prices at checkout.
                 </p>
               </div>

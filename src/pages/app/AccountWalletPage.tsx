@@ -464,7 +464,7 @@ export const AccountWalletPage: React.FC = () => {
             )}
           </form>
 
-          {/* Buyer Referral Card — only shown when Owner enables the referral program */}
+          {/* Buyer Referral Card - only shown when Owner enables the referral program */}
           {user && platformSettings.referralProgramEnabled && myReferral?.enabled !== false && myReferral?.code && (
             <div className="space-y-3 rounded-2xl border border-line bg-surface p-5 text-xs">
               <div className="flex items-center justify-between gap-2">
@@ -694,7 +694,7 @@ export const AccountWalletPage: React.FC = () => {
                       {ord.proofs.map((pp) => (
                         <div key={pp.id} className="flex flex-wrap items-center justify-between gap-2">
                           <span>
-                            NIP <strong>{pp.bank_session_id}</strong> ({pp.sender_bank}) &mdash;{' '}
+                            NIP <strong>{pp.bank_session_id}</strong> ({pp.sender_bank})  - {' '}
                             {formatNairaFromKobo(pp.amount_kobo)}
                           </span>
                           <span
@@ -893,7 +893,7 @@ export const AccountWalletPage: React.FC = () => {
                         <div className="space-y-1 rounded-lg bg-surface-soft p-2.5">
                           {activeBanks.map((b) => (
                             <div key={b.id}>
-                              <strong>{b.bankName}</strong> &mdash; {b.accountName} (
+                              <strong>{b.bankName}</strong> - {b.accountName} (
                               <span className="font-mono font-bold text-brand">
                                 {b.accountNumber}
                               </span>

@@ -230,7 +230,7 @@ export const PortalGuard: React.FC<PortalGuardProps> = ({
         <div className="border-b border-line bg-surface-alt/70 px-4 py-1.5 text-center text-[11px] text-ink-muted">
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-brand" />
-            Local development sandbox — live JWT &amp; Postgres RBAC clearance for{' '}
+            Local development sandbox - live JWT &amp; Postgres RBAC clearance for{' '}
             <strong className="text-ink">{PORTAL_LABELS[requiredPortal]}</strong> enforces
             automatically in production builds.
           </span>

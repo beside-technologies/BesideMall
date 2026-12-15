@@ -337,7 +337,7 @@ const INITIAL_CLIENTS: CrmClientRecord[] = [
       minDays: 7,
       maxDays: 14,
       graceHours: 48,
-      reason: 'Trusted repeat bulk organizer — approved for 30% deposit / 14-day window',
+      reason: 'Trusted repeat bulk organizer - approved for 30% deposit / 14-day window',
     },
   },
   {
@@ -389,7 +389,7 @@ const INITIAL_CLIENTS: CrmClientRecord[] = [
       minDays: 5,
       maxDays: 7,
       graceHours: 12,
-      reason: 'Previous Lock & Pay window expiry — elevated 70% upfront deposit guard',
+      reason: 'Previous Lock & Pay window expiry - elevated 70% upfront deposit guard',
     },
   },
   {
@@ -565,7 +565,7 @@ const INITIAL_THREADS: SupportThreadItem[] = [
         id: 'msg-4',
         senderRole: 'rider',
         senderName: 'Tunde Adeyemi',
-        body: 'Package BM-2026-8841 weighed 25.4kg on the vendor digital scale — well within the 5% sack allowance.',
+        body: 'Package BM-2026-8841 weighed 25.4kg on the vendor digital scale - well within the 5% sack allowance.',
         createdAt: 'Yesterday',
       },
       {
@@ -599,7 +599,7 @@ const INITIAL_CAMPAIGNS: MarketingCampaignItem[] = [
   {
     id: 'cmp-2',
     title: 'Lock & Pay Balance Reminder Window',
-    subject: 'Keep Your Locked Pantry Items Safe — 48h Window Check',
+    subject: 'Keep Your Locked Pantry Items Safe - 48h Window Check',
     previewText: 'Complete remaining transfer before window closes to trigger dispatch.',
     segment: 'lock_and_pay_active',
     htmlBody:
@@ -1407,7 +1407,7 @@ export const AdminCrmProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           audienceRole: 'vendor',
           recipientName: `${target.businessOrFarmName} (${target.roleType})`,
           channel: 'both',
-          title: 'Supplier Onboarding Approved — Storefront Live',
+          title: 'Supplier Onboarding Approved - Storefront Live',
           body: `Welcome aboard! Your BesideMall storefront /store/${target.proposedSlug} is approved for ${target.state} listings at ${resolvedRate.commissionPct}% commission. Digital kg weighing applies prior to dispatch.`,
           priority: 'high',
         });

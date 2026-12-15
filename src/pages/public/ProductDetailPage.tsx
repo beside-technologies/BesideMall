@@ -393,7 +393,7 @@ export const ProductDetailPage: React.FC = () => {
 
           <div>
             <p className="text-xs font-medium text-ink-muted">
-              {product.categoryName} &mdash; {formatWeightFromGrams(effectiveWeightGrams)} selected
+              {product.categoryName} - {formatWeightFromGrams(effectiveWeightGrams)} selected
             </p>
             <h1 className="mt-1 text-2xl font-bold text-ink">{product.title}</h1>
             <p className="mt-2 text-sm leading-relaxed text-ink-muted">{product.description}</p>
@@ -786,7 +786,7 @@ export const ProductDetailPage: React.FC = () => {
                 className="flex w-full items-center justify-center rounded-brand bg-brand px-5 py-3 text-sm font-semibold text-brand-ink transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isSample
-                  ? 'Sample Preview — Checkout Disabled'
+                  ? 'Sample Preview - Checkout Disabled'
                   : isSoldOut
                     ? 'Sold Out'
                     : tab === 'gift'
@@ -904,7 +904,7 @@ export const ProductDetailPage: React.FC = () => {
                       <div>
                         <p className="text-sm font-semibold text-ink">{rev.title}</p>
                         <p className="text-xs text-ink-muted">
-                          {rev.reviewerName} &mdash; Verified Purchase ({rev.createdAt})
+                          {rev.reviewerName} - Verified Purchase ({rev.createdAt})
                         </p>
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-md bg-surface-soft px-2 py-1 text-xs font-bold text-ink">
@@ -966,11 +966,11 @@ export const ProductDetailPage: React.FC = () => {
                     onChange={(e) => setReviewRating(Number(e.target.value))}
                     className="rounded-lg border border-line bg-bg px-3 py-2 font-medium text-ink"
                   >
-                    <option value={5}>5.0 — Excellent</option>
-                    <option value={4}>4.0 — Good</option>
-                    <option value={3}>3.0 — Average</option>
-                    <option value={2}>2.0 — Poor</option>
-                    <option value={1}>1.0 — Unacceptable</option>
+                    <option value={5}>5.0 - Excellent</option>
+                    <option value={4}>4.0 - Good</option>
+                    <option value={3}>3.0 - Average</option>
+                    <option value={2}>2.0 - Poor</option>
+                    <option value={1}>1.0 - Unacceptable</option>
                   </select>
                 </div>
 

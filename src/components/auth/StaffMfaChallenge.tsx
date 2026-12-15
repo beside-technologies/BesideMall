@@ -137,7 +137,7 @@ export const StaffMfaChallenge: React.FC<StaffMfaChallengeProps> = ({
               : 'Enter Staff Authenticator Code'}
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-            {userEmail ? `${userEmail} — ` : ''}
+            {userEmail ? `${userEmail} - ` : ''}
             {mode === 'enroll'
               ? `One-time setup to unlock ${portalLabel}. Scan with Google Authenticator, Authy, or Apple Passwords.`
               : `Enter the 6-digit code from your authenticator app to unlock ${portalLabel}.`}

@@ -740,7 +740,7 @@ export const CartDrawer: React.FC = () => {
                     <div>
                       <p className="font-semibold text-ink">{item.title}</p>
                       <p className="mt-0.5 text-ink-muted">
-                        {item.variantLabel} &mdash;{' '}
+                        {item.variantLabel}  - {' '}
                         {formatWeightFromGrams(item.weightGrams * item.qty)}
                       </p>
                       <p className="mt-0.5 text-[11px] font-medium capitalize text-brand">

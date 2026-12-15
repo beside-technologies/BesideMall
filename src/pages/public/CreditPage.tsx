@@ -186,7 +186,7 @@ export const CreditPage: React.FC = () => {
           BesideMall collects your application and shares consented verification records with{' '}
           <strong className="text-ink">{creditSettings.partnerLenderName}</strong>. All final loan
           rates, fees, disbursement, and repayment terms are decided solely by the licensed partner
-          lender—never hardcoded by BesideMall.
+          lender - never hardcoded by BesideMall.
         </p>
       </div>
 
@@ -249,7 +249,7 @@ export const CreditPage: React.FC = () => {
                   {activeOffer && (
                     <div className="mt-4 rounded-xl border border-brand/30 bg-emerald-soft/40 p-4">
                       <p className="text-xs font-bold uppercase tracking-wider text-brand">
-                        Official Partner Offer Ready — {activeOffer.partner_name}
+                        Official Partner Offer Ready - {activeOffer.partner_name}
                       </p>
                       <div className="mt-2 grid gap-3 text-xs sm:grid-cols-4">
                         <div>

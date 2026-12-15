@@ -99,7 +99,7 @@ export const OnboardingPage: React.FC = () => {
     }
   }, [city, fullName, phone, profile, streetAddress]);
 
-  // Enforce email verification FIRST — just like MyElectrade
+  // Enforce email verification FIRST - just like MyElectrade
   useEffect(() => {
     if (!loading && !user && isSupabaseConfigured) {
       const next = validInitialRole

@@ -20,7 +20,7 @@ export function buildPoolWhatsAppInvite(input: {
   const savings = Math.max(0, input.soloPriceKobo - input.groupPriceKobo);
   const billText =
     input.billingMode === 'creator_pays_all'
-      ? 'Host is covering the bill — just claim your slot and delivery details.'
+      ? 'Host is covering the bill - just claim your slot and delivery details.'
       : `Each person pays ${formatNairaFromKobo(input.groupPriceKobo)} (save ${formatNairaFromKobo(savings)}).`;
   const deliveryText =
     input.deliveryMode === 'single_drop'
@@ -29,7 +29,7 @@ export function buildPoolWhatsAppInvite(input: {
 
   return [
     `Join my BesideMall Buy Together Pool (${input.poolCode.toUpperCase()}):`,
-    `${input.productTitle} — ${input.remainingSlots} slot(s) left`,
+    `${input.productTitle} - ${input.remainingSlots} slot(s) left`,
     billText,
     deliveryText,
     `Join here: ${url}`,

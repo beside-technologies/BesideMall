@@ -146,7 +146,7 @@ export const AdminModerationPage: React.FC = () => {
         type: 'ok',
         text:
           status === 'suspended'
-            ? 'Vendor suspended — all their products are now hidden from the storefront.'
+            ? 'Vendor suspended - all their products are now hidden from the storefront.'
             : `Vendor status changed to ${status}.`,
       });
     } catch (err) {

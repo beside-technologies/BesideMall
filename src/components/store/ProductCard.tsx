@@ -158,7 +158,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           <div className="shrink-0">
             {isSample ? (
               <span
-                title="Catalog preview listing — live vendor stock opening soon"
+                title="Catalog preview listing - live vendor stock opening soon"
                 className="inline-flex h-9 items-center rounded-brand border border-line bg-surface-soft px-3 text-[11px] font-medium text-ink-muted"
               >
                 Preview

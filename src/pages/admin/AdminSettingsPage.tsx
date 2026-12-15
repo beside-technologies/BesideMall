@@ -703,7 +703,7 @@ export const AdminSettingsPage: React.FC = () => {
                 {bankAccounts.map((b) => (
                   <div key={b.id} className="flex items-center justify-between px-4 py-2.5 text-xs">
                     <div>
-                      <strong className="text-ink">{b.bankName}</strong> &mdash; {b.accountName}{' '}
+                      <strong className="text-ink">{b.bankName}</strong> - {b.accountName}{' '}
                       <span className="tabular-naira font-semibold text-brand">
                         ({b.accountNumber})
                       </span>

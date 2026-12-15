@@ -181,7 +181,7 @@ export const RiderPortalPage: React.FC = () => {
           </p>
           <h1 className="mt-1 text-2xl font-bold text-ink">
             {agent.full_name} ({agent.vehicle_type.toUpperCase()}
-            {agent.plate_number ? ` — ${agent.plate_number}` : ''})
+            {agent.plate_number ? ` - ${agent.plate_number}` : ''})
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
             Accept targeted offers, verify 6-digit vendor pickup codes, share live GPS, and collect
@@ -328,7 +328,7 @@ export const RiderPortalPage: React.FC = () => {
                         </p>
                         {offer.is_gift_drop && (
                           <p className="font-semibold text-accent">
-                            GIFT DROP — KEEP ALL PRICES CONFIDENTIAL
+                            GIFT DROP - KEEP ALL PRICES CONFIDENTIAL
                           </p>
                         )}
                       </div>
@@ -393,7 +393,7 @@ export const RiderPortalPage: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                 <div>
                   <p className="font-mono text-sm font-bold text-ink">
-                    {job.order_number} &mdash; {job.vendor_name}
+                    {job.order_number} - {job.vendor_name}
                   </p>
                   <p className="mt-0.5 text-ink-muted">
                     <MapPin className="mr-1 inline h-3 w-3" />
@@ -680,7 +680,7 @@ export const RiderPortalPage: React.FC = () => {
             <h2 className="text-base font-bold text-ink">Formal Rider Queries ({queries.length})</h2>
             <div className="mt-3 space-y-2.5">
               {queries.length === 0 ? (
-                <p className="text-ink-muted">Clean record — zero queries issued.</p>
+                <p className="text-ink-muted">Clean record - zero queries issued.</p>
               ) : (
                 queries.map((q) => (
                   <div key={q.id} className="rounded-lg border border-line bg-bg p-3">

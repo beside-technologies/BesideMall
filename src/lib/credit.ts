@@ -146,7 +146,7 @@ export function buildCreditInstallmentSchedule(
 }
 
 /**
- * Indicative estimator ONLY — final terms are set by the licensed partner lender.
+ * Indicative estimator ONLY - final terms are set by the licensed partner lender.
  */
 export function calculateBusinessLoanQuote(
   principalKobo: number,

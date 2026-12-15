@@ -563,7 +563,7 @@ export const GroupPoolPage: React.FC = () => {
                 ) : (
                   liveProducts.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.title} — {formatNairaFromKobo(p.groupPriceKobo ?? p.soloPriceKobo)}/slot (
+                      {p.title} - {formatNairaFromKobo(p.groupPriceKobo ?? p.soloPriceKobo)}/slot (
                       {p.groupTargetSlots} slots)
                     </option>
                   ))

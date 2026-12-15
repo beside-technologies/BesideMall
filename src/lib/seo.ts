@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 const SITE_ORIGIN = 'https://besidemall.com';
-const DEFAULT_TITLE = 'BesideMall — Fresh Nigerian Foodstuff & Pantry Market';
+const DEFAULT_TITLE = 'BesideMall - Fresh Nigerian Foodstuff & Pantry Market';
 const DEFAULT_DESCRIPTION =
   'Shop cleanly packed Nigerian rice, garri, honey beans, cooking oils, and fresh produce measured to exact kilogram weight with Escrow protection.';
 

@@ -291,7 +291,7 @@ export const VendorStorefrontEditor: React.FC<VendorStorefrontEditorProps> = ({ 
               maxLength={140}
               value={announcementBar}
               onChange={(e) => setAnnouncementBar(e.target.value)}
-              placeholder="e.g. Fresh Friday harvest — same-day Lagos dispatch"
+              placeholder="e.g. Fresh Friday harvest - same-day Lagos dispatch"
               className="mt-1 w-full rounded-lg border border-line-strong bg-surface-soft px-3 py-2 text-xs text-ink"
             />
           </div>

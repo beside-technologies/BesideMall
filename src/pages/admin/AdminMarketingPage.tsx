@@ -63,7 +63,7 @@ export const AdminMarketingPage: React.FC = () => {
 
   const [title, setTitle] = useState('Friday Harvest Pantry Deals');
   const [subject, setSubject] = useState(
-    'Fresh Benue Produce & Sealed Garri Pouches — Up to 14% Pool Savings'
+    'Fresh Benue Produce & Sealed Garri Pouches - Up to 14% Pool Savings'
   );
   const [previewText, setPreviewText] = useState(
     'Order before Friday noon or Lock & Pay 50% upfront.'

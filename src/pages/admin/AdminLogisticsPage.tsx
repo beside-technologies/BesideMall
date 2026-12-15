@@ -493,7 +493,7 @@ export const AdminLogisticsPage: React.FC = () => {
               <div key={q.id} className="rounded-xl border border-line bg-surface p-4">
                 <div className="flex items-center justify-between">
                   <strong className="text-ink">
-                    {q.agent_name} &mdash; {q.category.replace(/_/g, ' ')}
+                    {q.agent_name} - {q.category.replace(/_/g, ' ')}
                   </strong>
                   <span className="rounded bg-surface-soft px-2 py-0.5 text-[10px] font-semibold uppercase">
                     {q.status}
@@ -613,7 +613,7 @@ export const AdminLogisticsPage: React.FC = () => {
                     <tr key={acct.code}>
                       <td className="py-2 pr-4 font-medium text-ink">
                         <span className="font-mono text-[11px] text-ink-muted">{acct.code}</span>{' '}
-                        &mdash; {acct.name}
+                        - {acct.name}
                       </td>
                       <td className="py-2 pr-4 capitalize text-ink-muted">{acct.account_type}</td>
                       <td className="tabular-naira py-2 pr-4 text-right font-semibold text-ink">

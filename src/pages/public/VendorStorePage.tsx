@@ -33,7 +33,7 @@ export const VendorStorePage: React.FC = () => {
 
   usePageSeo({
     title: data?.vendor
-      ? `${data.vendor.businessName} — Verified BesideMall Storefront`
+      ? `${data.vendor.businessName} - Verified BesideMall Storefront`
       : 'Supplier Storefront',
     description: data?.vendor
       ? data.vendor.tagline ||

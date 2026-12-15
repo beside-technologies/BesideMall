@@ -161,7 +161,7 @@ export const AdminPaymentsPage: React.FC = () => {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-bold text-ink">
-                      {tr.payment_reference} &mdash; {formatNairaFromKobo(tr.amount_kobo)}
+                      {tr.payment_reference} - {formatNairaFromKobo(tr.amount_kobo)}
                     </p>
                     <span className="rounded bg-surface-soft px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-muted">
                       {tr.payment_stage}

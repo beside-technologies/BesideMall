@@ -744,7 +744,7 @@ export const BuyingGroupsPage: React.FC = () => {
                 <div>
                   <p className="text-sm font-bold text-ink">No Buying Groups yet</p>
                   <p className="mt-1 text-xs text-ink-muted">
-                    Start a room for your family, estate, or office — or paste an invite code above.
+                    Start a room for your family, estate, or office - or paste an invite code above.
                   </p>
                 </div>
                 <Button variant="primary" size="sm" onClick={() => setShowCreateModal(true)}>
@@ -1607,7 +1607,7 @@ export const BuyingGroupsPage: React.FC = () => {
                         Where should YOUR items be delivered?
                       </h3>
                       <p className="text-xs text-ink-muted mt-0.5">
-                        Each member chooses independently — share the group’s drop hub OR dispatch
+                        Each member chooses independently - share the group’s drop hub OR dispatch
                         your share to your own doorstep with a separate delivery agent.
                       </p>
                     </div>
@@ -1647,7 +1647,7 @@ export const BuyingGroupsPage: React.FC = () => {
                           My Own Address (Independent Rider)
                         </div>
                         <p className="mt-1 text-xs text-ink-muted">
-                          Dispatched directly to your private address — other members only see your
+                          Dispatched directly to your private address - other members only see your
                           city & state.
                         </p>
                       </button>
@@ -1685,7 +1685,7 @@ export const BuyingGroupsPage: React.FC = () => {
                         </div>
                         <div className="sm:col-span-2">
                           <label className="block text-xs font-semibold text-ink-muted mb-1">
-                            Street Address & Landmark (Private — only visible to you & rider)
+                            Street Address & Landmark (Private - only visible to you & rider)
                           </label>
                           <input
                             type="text"
@@ -1851,7 +1851,7 @@ export const BuyingGroupsPage: React.FC = () => {
                   maxLength={200}
                   value={createDesc}
                   onChange={(e) => setCreateDesc(e.target.value)}
-                  placeholder="e.g. Monthly bulk foodstuff run — add whatever you need before Friday 4 PM"
+                  placeholder="e.g. Monthly bulk foodstuff run - add whatever you need before Friday 4 PM"
                   className="w-full h-10 rounded-xl border border-line bg-surface px-3.5 text-sm text-ink focus:border-brand focus:outline-none"
                 />
               </div>
@@ -2013,7 +2013,7 @@ export const BuyingGroupsPage: React.FC = () => {
                       onChange={(e) => setCreateFeaturedId(e.target.value)}
                       className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
                     >
-                      <option value="">No fixed item — let everyone pick freely</option>
+                      <option value="">No fixed item - let everyone pick freely</option>
                       {liveCatalog.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.title} ({formatNaira(p.groupPriceKobo ?? p.soloPriceKobo)})
@@ -2157,7 +2157,7 @@ export const BuyingGroupsPage: React.FC = () => {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-ink-muted mb-1">
-                    Shared Drop Hub Address (Optional — members can still choose their own address)
+                    Shared Drop Hub Address (Optional - members can still choose their own address)
                   </label>
                   <input
                     type="text"

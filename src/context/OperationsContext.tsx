@@ -194,7 +194,7 @@ const INITIAL_OPS_ORDERS: OpsOrder[] = [
   {
     id: 'ops-ord-1',
     orderNumber: 'BM-884210',
-    title: 'Stone-Free Parboiled Local Rice (25 kg) — Buy Together Pool',
+    title: 'Stone-Free Parboiled Local Rice (25 kg) - Buy Together Pool',
     vendorId: 'v-agrobridge',
     vendorName: 'AgroBridge Mills Abuja',
     pickupAddress: 'Plot 14 Milling Yard, Wuse II, Abuja',
@@ -227,7 +227,7 @@ const INITIAL_OPS_ORDERS: OpsOrder[] = [
     vendorName: 'Beside Pantry Curations',
     pickupAddress: '18 Admiralty Road, Lekki Phase 1, Lagos',
     destinationState: 'Lagos',
-    destinationSummary: 'Victoria Island — Gift Recipient (Prices Hidden)',
+    destinationSummary: 'Victoria Island - Gift Recipient (Prices Hidden)',
     isGiftDrop: true,
     hidePrices: true,
     orderedWeightGrams: 12_000,

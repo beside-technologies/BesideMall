@@ -284,7 +284,7 @@ export const VendorPortalPage: React.FC = () => {
         type: 'ok',
         text:
           qty === 0
-            ? 'Stock set to 0 — listing now displays Sold Out on storefront.'
+            ? 'Stock set to 0 - listing now displays Sold Out on storefront.'
             : `Stock updated to ${qty} unit${qty === 1 ? '' : 's'} live.`,
       });
     } catch (err) {

@@ -161,7 +161,7 @@ export const PayForMePage: React.FC = () => {
           </div>
 
           <div className="divide-y divide-line text-sm">
-            {req.items.map((item, idx) => (
+            {(req.items ?? []).map((item, idx) => (
               <div key={idx} className="flex items-center justify-between gap-3 py-2.5">
                 <div>
                   <p className="font-semibold text-ink">{item.title}</p>
@@ -197,13 +197,13 @@ export const PayForMePage: React.FC = () => {
         </div>
 
         {/* Corporate Escrow Account Details */}
-        {!alreadySubmitted && req.bank_accounts.length > 0 && (
+        {!alreadySubmitted && (req.bank_accounts ?? []).length > 0 && (
           <div className="mt-5 rounded-xl border border-brand/25 bg-emerald-soft/40 p-4 text-sm">
             <p className="text-xs font-semibold uppercase tracking-wider text-brand">
               Transfer Into BesideMall Corporate Escrow Account
             </p>
             <div className="mt-2.5 space-y-2">
-              {req.bank_accounts.map((acct) => (
+              {(req.bank_accounts ?? []).map((acct) => (
                 <label
                   key={acct.id}
                   className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-surface p-3"

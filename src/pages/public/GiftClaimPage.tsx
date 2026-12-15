@@ -255,7 +255,7 @@ export const GiftClaimPage: React.FC = () => {
 
             <div className="flex items-start gap-2 rounded-lg bg-surface-soft p-3 text-xs text-ink-muted">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-              <span>Your address is shared privately with our dispatch rider only—never publicly.</span>
+              <span>Your address is shared privately with our dispatch rider only - never publicly.</span>
             </div>
 
             <Button type="submit" size="lg" className="w-full" loading={claimGift.isPending}>

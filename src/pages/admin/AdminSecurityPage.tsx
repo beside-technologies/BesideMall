@@ -275,7 +275,7 @@ export const AdminSecurityPage: React.FC = () => {
                   {log.actorName} · <span className="text-brand">{log.action}</span>
                 </p>
                 <p className="mt-0.5 text-ink-muted">
-                  Target: <strong className="text-ink">{log.target}</strong> — {log.summary}
+                  Target: <strong className="text-ink">{log.target}</strong> - {log.summary}
                 </p>
               </div>
               <span className="shrink-0 text-ink-muted">{log.createdAt}</span>

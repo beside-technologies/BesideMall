@@ -732,7 +732,7 @@ export const AdminCrmPage: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
           <div className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 shadow-lift">
             <h3 className="text-lg font-semibold text-ink">
-              Per-Client Lock &amp; Pay Policy — {editingClient.fullName}
+              Per-Client Lock &amp; Pay Policy - {editingClient.fullName}
             </h3>
             <p className="mt-1 text-xs text-ink-muted">
               Global default is {installmentSettings.defaultDepositPct}% deposit /{' '}

@@ -110,7 +110,7 @@ export const LegalPage: React.FC = () => {
               <h3 className="font-semibold text-ink">2. BesideMall Credit (Business Only)</h3>
               <p className="mt-1">
                 BesideMall Credit is open strictly to verified Restaurants, Foodstuff Traders, and
-                Farmers — not individual consumer accounts. Credit underwriting and direct bank
+                Farmers - not individual consumer accounts. Credit underwriting and direct bank
                 disbursement are executed by BesideMall&apos;s designated third-party lending partner
                 subject to CAC/NIN verification, NUBAN account matching, and guarantor approval.
               </p>
