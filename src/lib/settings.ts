@@ -33,6 +33,9 @@ export interface PlatformSettings {
   stockHoldMinutes: number;
   maxBikeWeightKg: number;
   weightTolerancePct: number;
+  showDemoFill: boolean;
+  demoFillThreshold: number;
+  autoApproveVendorMinScore: number;
 }
 
 export interface CorporateBankAccount {
@@ -131,6 +134,9 @@ export const INITIAL_PLATFORM_SETTINGS: PlatformSettings = {
   stockHoldMinutes: 60,
   maxBikeWeightKg: 25,
   weightTolerancePct: 2,
+  showDemoFill: true,
+  demoFillThreshold: 12,
+  autoApproveVendorMinScore: 4.7,
 };
 
 export const INITIAL_PRICE_REQUESTS: PriceChangeRequest[] = [

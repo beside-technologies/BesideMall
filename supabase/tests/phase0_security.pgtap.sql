@@ -9,7 +9,7 @@
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap;
-SELECT plan(24);
+SELECT plan(26);
 
 -- -----------------------------------------------------------------------------
 -- 1. Function Execution Privilege Lockdown (S1)

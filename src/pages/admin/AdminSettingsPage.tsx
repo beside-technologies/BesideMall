@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Plus } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext.tsx';
 import { formatNairaFromKobo } from '../../lib/money.ts';
@@ -26,6 +26,14 @@ export const AdminSettingsPage: React.FC = () => {
   const [instDraft, setInstDraft] = useState(installmentSettings);
   const [platDraft, setPlatDraft] = useState(platformSettings);
   const [savedToast, setSavedToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    setInstDraft(installmentSettings);
+  }, [installmentSettings]);
+
+  useEffect(() => {
+    setPlatDraft(platformSettings);
+  }, [platformSettings]);
 
   const [bankName, setBankName] = useState('');
   const [accountName, setAccountName] = useState('');
@@ -350,6 +358,56 @@ export const AdminSettingsPage: React.FC = () => {
                       }
                       className="tabular-naira mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm text-ink"
                     />
+                  </label>
+
+                  <label className="block text-xs">
+                    <span className="font-medium text-ink">Demo Fill Threshold (slots)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={50}
+                      value={platDraft.demoFillThreshold}
+                      onChange={(e) =>
+                        setPlatDraft({
+                          ...platDraft,
+                          demoFillThreshold: Number(e.target.value),
+                        })
+                      }
+                      className="tabular-naira mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm text-ink"
+                    />
+                  </label>
+
+                  <label className="block text-xs">
+                    <span className="font-medium text-ink">Auto-Approve Vendor Score (★)</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min={1}
+                      max={5}
+                      value={platDraft.autoApproveVendorMinScore}
+                      onChange={(e) =>
+                        setPlatDraft({
+                          ...platDraft,
+                          autoApproveVendorMinScore: Number(e.target.value),
+                        })
+                      }
+                      className="tabular-naira mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm text-ink"
+                    />
+                  </label>
+
+                  <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs text-ink sm:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={platDraft.showDemoFill}
+                      onChange={(e) =>
+                        setPlatDraft({ ...platDraft, showDemoFill: e.target.checked })
+                      }
+                      className="accent-brand"
+                    />
+                    <span>
+                      Show Sample demo-fill previews on Home &amp; Catalog until live listings
+                      reach the threshold (checkout always disabled on Samples)
+                    </span>
                   </label>
                 </div>
               </div>

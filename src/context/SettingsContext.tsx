@@ -76,6 +76,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setPlatformSettings((prev) => ({
           ...prev,
           defaultVendorCommissionPct: Number(d.default_vendor_commission_pct),
+          defaultFarmerCommissionPct: Number(d.default_farmer_commission_pct ?? prev.defaultFarmerCommissionPct),
+          defaultTraderCommissionPct: Number(d.default_trader_commission_pct ?? prev.defaultTraderCommissionPct),
+          defaultRestaurantCommissionPct: Number(d.default_restaurant_commission_pct ?? prev.defaultRestaurantCommissionPct),
           giftWrapFeeKobo: Number(d.gift_wrap_fee_kobo),
           poolCaptainRewardType: d.pool_captain_reward_type,
           poolCaptainRewardValue: Number(d.pool_captain_reward_value),
@@ -96,6 +99,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           stockHoldMinutes: Number(d.stock_hold_minutes),
           maxBikeWeightKg: Number(d.max_bike_weight_kg ?? prev.maxBikeWeightKg),
           weightTolerancePct: Number(d.weight_tolerance_pct ?? prev.weightTolerancePct),
+          showDemoFill: d.show_demo_fill !== undefined ? Boolean(d.show_demo_fill) : prev.showDemoFill,
+          demoFillThreshold: Number(d.demo_fill_threshold ?? prev.demoFillThreshold),
+          autoApproveVendorMinScore: Number(d.auto_approve_vendor_min_score ?? prev.autoApproveVendorMinScore),
         }));
       }
 
@@ -148,6 +154,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         .from('platform_settings')
         .update({
           default_vendor_commission_pct: next.defaultVendorCommissionPct,
+          default_farmer_commission_pct: next.defaultFarmerCommissionPct,
+          default_trader_commission_pct: next.defaultTraderCommissionPct,
+          default_restaurant_commission_pct: next.defaultRestaurantCommissionPct,
           gift_wrap_fee_kobo: next.giftWrapFeeKobo,
           pool_captain_reward_type: next.poolCaptainRewardType,
           pool_captain_reward_value: next.poolCaptainRewardValue,
@@ -168,6 +177,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           stock_hold_minutes: next.stockHoldMinutes,
           max_bike_weight_kg: next.maxBikeWeightKg,
           weight_tolerance_pct: next.weightTolerancePct,
+          show_demo_fill: next.showDemoFill,
+          demo_fill_threshold: next.demoFillThreshold,
+          auto_approve_vendor_min_score: next.autoApproveVendorMinScore,
         })
         .eq('id', 1);
     }

@@ -1,12 +1,42 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
-import { CATEGORIES, SHOWCASE_PRODUCTS } from '../../lib/catalogData.ts';
+import { ArrowRight, Star, Store } from 'lucide-react';
 import { ProductCard } from '../../components/store/ProductCard.tsx';
 import { useSettings } from '../../context/SettingsContext.tsx';
+import {
+  useCatalogCategories,
+  useCatalogProducts,
+  useCatalogRealtimeSync,
+  useTopVendors,
+} from '../../hooks/useCatalog.ts';
+
+const ProductSkeletonCard: React.FC = () => (
+  <div className="animate-pulse overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="aspect-[4/3] bg-surface-soft" />
+    <div className="space-y-3 p-4">
+      <div className="h-3 w-1/2 rounded bg-surface-soft" />
+      <div className="h-4 w-4/5 rounded bg-surface-soft" />
+      <div className="h-6 w-1/3 rounded bg-surface-soft" />
+    </div>
+  </div>
+);
 
 export const HomePage: React.FC = () => {
   const { installmentSettings, platformSettings, adCampaigns, selectedState } = useSettings();
+  useCatalogRealtimeSync();
+
+  const {
+    products,
+    liveCount,
+    hasDemoFill,
+    isLoading: productsLoading,
+  } = useCatalogProducts({
+    sort: 'newest',
+    limit: Math.max(12, platformSettings.demoFillThreshold),
+  });
+
+  const { data: categories = [] } = useCatalogCategories();
+  const { data: topVendors = [] } = useTopVendors(6);
 
   const activeHomeAd = adCampaigns.find(
     (ad) =>
@@ -107,7 +137,7 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Editorial Sponsored Spotlight (Driven by Platform Ads Manager) */}
+      {/* Editorial Sponsored Spotlight */}
       {activeHomeAd && (
         <section className="mx-auto max-w-7xl px-4 pt-8">
           <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-line bg-surface p-5 sm:flex-row sm:items-center">
@@ -128,13 +158,15 @@ export const HomePage: React.FC = () => {
         </section>
       )}
 
-      {/* Quick Category Strip + Foodstuff Grid */}
+      {/* Category Tiles with Live Counts + New Arrivals Grid */}
       <section className="mx-auto max-w-7xl px-4 py-10">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold text-ink">Pantry Staples &amp; Fresh Produce</h2>
+            <h2 className="text-2xl font-bold text-ink">
+              {liveCount > 0 ? 'New Arrivals & Pantry Staples' : 'Pantry Staples & Fresh Produce'}
+            </h2>
             <p className="mt-1 text-sm text-ink-muted">
-              Exact kilogram pricing from vetted foodstuff suppliers.
+              Exact kilogram pricing from vetted BesideMall foodstuff suppliers.
             </p>
           </div>
           <Link
@@ -146,23 +178,112 @@ export const HomePage: React.FC = () => {
         </div>
 
         <div className="mb-6 flex flex-wrap gap-2">
-          {CATEGORIES.filter((c) => c.slug !== 'all').map((cat) => (
+          {categories.map((cat) => (
             <Link
               key={cat.slug}
               to={`/catalog?category=${cat.slug}`}
-              className="rounded-lg border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition hover:border-brand"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition hover:border-brand"
             >
-              {cat.name}
+              <span>{cat.name}</span>
+              {(cat.liveProductCount ?? 0) > 0 && (
+                <span className="rounded bg-surface-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
+                  {cat.liveProductCount}
+                </span>
+              )}
             </Link>
           ))}
         </div>
 
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {SHOWCASE_PRODUCTS.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        {hasDemoFill && !productsLoading && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/70 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-950">
+            <span>
+              <strong>{liveCount}</strong> live vendor listing{liveCount === 1 ? '' : 's'} active.
+              Items marked <strong>Sample</strong> are catalog previews (checkout disabled) shown
+              until {platformSettings.demoFillThreshold} live listings are published.
+            </span>
+            <Link to="/join?role=trader" className="font-semibold text-brand hover:underline">
+              List your foodstuff &rarr;
+            </Link>
+          </div>
+        )}
+
+        {productsLoading ? (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <ProductSkeletonCard key={idx} />
+            ))}
+          </div>
+        ) : products.length === 0 ? (
+          <div className="rounded-xl border border-line bg-surface p-10 text-center">
+            <p className="text-base font-semibold text-ink">
+              Fresh vendor listings are being verified
+            </p>
+            <p className="mt-1 text-sm text-ink-muted">
+              Are you a foodstuff trader or farmer? Apply to open your verified storefront on
+              BesideMall.
+            </p>
+            <Link
+              to="/join?role=trader"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-brand bg-brand px-4 py-2.5 text-xs font-semibold text-brand-ink hover:bg-brand-hover"
+            >
+              Become a Verified Seller <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        ) : (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
       </section>
+
+      {/* Top-Rated Verified Suppliers (Live from vendors_public) */}
+      {topVendors.length > 0 && (
+        <section className="border-t border-line bg-surface py-10">
+          <div className="mx-auto max-w-7xl px-4">
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-bold text-ink">Top-Rated Verified Suppliers</h2>
+                <p className="mt-1 text-xs text-ink-muted">
+                  Scored across neatness, timely dispatch, sealed packaging, and foodstuff quality.
+                </p>
+              </div>
+              <Link
+                to="/join?role=trader"
+                className="text-xs font-semibold text-brand hover:underline"
+              >
+                Open your store &rarr;
+              </Link>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {topVendors.map((v) => (
+                <Link
+                  key={v.id}
+                  to={`/store/${v.slug}`}
+                  className="flex items-start justify-between gap-3 rounded-xl border border-line bg-bg p-4 transition hover:border-brand"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+                      <Store className="h-4 w-4 shrink-0 text-brand" />
+                      <span className="truncate">{v.businessName}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      {v.pickupCity}, {v.pickupState} &middot;{' '}
+                      <span className="capitalize">{v.supplierType}</span>
+                    </p>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-surface px-2 py-1 text-xs font-bold text-ink">
+                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                    {v.overallScore.toFixed(1)}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 };

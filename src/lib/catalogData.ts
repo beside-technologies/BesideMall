@@ -11,9 +11,11 @@ export interface DeliveryZone {
 }
 
 export interface ProductCategory {
+  id?: string;
   slug: string;
   name: string;
   isPerishableDefault: boolean;
+  liveProductCount?: number;
 }
 
 export interface VendorSummary {
@@ -83,6 +85,11 @@ export interface CatalogProduct {
   allowedZoneCodes: string[] | null;
   vendor: VendorSummary;
   variants: ProductVariant[];
+  isDemoSample?: boolean;
+  isSoldOut?: boolean;
+  totalAvailableStock?: number;
+  publishedAt?: string | null;
+  supplierType?: string;
 }
 
 export const DELIVERY_ZONES: DeliveryZone[] = [

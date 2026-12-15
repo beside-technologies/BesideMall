@@ -1,9 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, ImagePlus, Minus, Plus, Star } from 'lucide-react';
 import {
   INITIAL_PRODUCT_REVIEWS,
-  SHOWCASE_PRODUCTS,
   type ProductReviewItem,
   type ReviewMediaItem,
 } from '../../lib/catalogData.ts';
@@ -18,12 +17,14 @@ import {
 } from '../../lib/money.ts';
 import { useSettings } from '../../context/SettingsContext.tsx';
 import { useCart } from '../../context/CartContext.tsx';
+import { useCatalogRealtimeSync, useProductBySlug } from '../../hooks/useCatalog.ts';
 
 type PurchaseTab = 'solo' | 'group' | 'lock' | 'gift';
 
 export const ProductDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
-  const product = SHOWCASE_PRODUCTS.find((p) => p.slug === slug) ?? SHOWCASE_PRODUCTS[0];
+  useCatalogRealtimeSync();
+  const { data: product, isLoading } = useProductBySlug(slug);
 
   const {
     installmentSettings,
@@ -34,14 +35,10 @@ export const ProductDetailPage: React.FC = () => {
   } = useSettings();
   const { addItem } = useCart();
 
-  const override = approvedPriceOverrides[product.id];
-  const baseSoloPriceKobo = override ? override.soloPriceKobo : product.soloPriceKobo;
-  const baseGroupPriceKobo = override ? override.groupPriceKobo : product.groupPriceKobo;
-
-  const [variantId, setVariantId] = useState<string>(product.variants[0].id);
+  const [variantId, setVariantId] = useState<string>('');
   const [useCustomKg, setUseCustomKg] = useState<boolean>(false);
-  const [customGrams, setCustomGrams] = useState<number>(product.minOrderGrams);
-  const [tab, setTab] = useState<PurchaseTab>(baseGroupPriceKobo ? 'group' : 'solo');
+  const [customGrams, setCustomGrams] = useState<number>(1000);
+  const [tab, setTab] = useState<PurchaseTab>('solo');
 
   // 3-Axis Buy Together Configuration
   const [billingMode, setBillingMode] = useState<PoolBillingMode>('split_pay');
@@ -55,9 +52,7 @@ export const ProductDetailPage: React.FC = () => {
   const [addedBanner, setAddedBanner] = useState<string | null>(null);
 
   // Verified Buyer Reviews with Photo/Video uploads
-  const [reviews, setReviews] = useState<ProductReviewItem[]>(() =>
-    INITIAL_PRODUCT_REVIEWS.filter((r) => r.productId === product.id)
-  );
+  const [reviews, setReviews] = useState<ProductReviewItem[]>([]);
   const [reviewerName, setReviewerName] = useState('');
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewTitle, setReviewTitle] = useState('');
@@ -65,23 +60,85 @@ export const ProductDetailPage: React.FC = () => {
   const [pendingMedia, setPendingMedia] = useState<ReviewMediaItem[]>([]);
   const [mediaError, setMediaError] = useState<string | null>(null);
 
-  const selectedVariant =
-    product.variants.find((v) => v.id === variantId) ?? product.variants[0];
+  useEffect(() => {
+    if (!product) return;
+    setVariantId(product.variants[0]?.id ?? '');
+    setCustomGrams(product.minOrderGrams);
+    setUseCustomKg(false);
+    setTab(product.groupPriceKobo !== null ? 'group' : 'solo');
+    setAddedBanner(null);
+    setReviews(INITIAL_PRODUCT_REVIEWS.filter((r) => r.productId === product.id));
+  }, [product?.id]);
 
-  const effectiveWeightGrams = useCustomKg ? customGrams : selectedVariant.weightGrams;
+  const override = product ? approvedPriceOverrides[product.id] : undefined;
+  const baseSoloPriceKobo = product
+    ? override
+      ? override.soloPriceKobo
+      : product.soloPriceKobo
+    : 0;
+  const baseGroupPriceKobo = product
+    ? override
+      ? override.groupPriceKobo
+      : product.groupPriceKobo
+    : null;
+
+  const selectedVariant = product
+    ? product.variants.find((v) => v.id === variantId) ?? product.variants[0]
+    : null;
+
+  const effectiveWeightGrams = selectedVariant
+    ? useCustomKg
+      ? customGrams
+      : selectedVariant.weightGrams
+    : 1000;
 
   const soloUnitKobo = useMemo(() => {
+    if (!product || !selectedVariant) return 0;
     const variantTotal = baseSoloPriceKobo + selectedVariant.priceDeltaKobo;
     if (!useCustomKg) return variantTotal;
-    return Math.round((baseSoloPriceKobo * customGrams) / product.weightGrams);
-  }, [baseSoloPriceKobo, selectedVariant, useCustomKg, customGrams, product.weightGrams]);
+    return Math.round((baseSoloPriceKobo * customGrams) / Math.max(1, product.weightGrams));
+  }, [product, baseSoloPriceKobo, selectedVariant, useCustomKg, customGrams]);
 
   const groupUnitKobo = useMemo(() => {
+    if (!product || !selectedVariant) return 0;
     const baseGrp = baseGroupPriceKobo ?? baseSoloPriceKobo;
     const variantTotal = baseGrp + selectedVariant.priceDeltaKobo;
     if (!useCustomKg) return variantTotal;
-    return Math.round((baseGrp * customGrams) / product.weightGrams);
-  }, [baseGroupPriceKobo, baseSoloPriceKobo, selectedVariant, useCustomKg, customGrams, product.weightGrams]);
+    return Math.round((baseGrp * customGrams) / Math.max(1, product.weightGrams));
+  }, [product, baseGroupPriceKobo, baseSoloPriceKobo, selectedVariant, useCustomKg, customGrams]);
+
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-8">
+        <div className="grid animate-pulse gap-8 lg:grid-cols-12">
+          <div className="h-96 rounded-2xl border border-line bg-surface lg:col-span-5" />
+          <div className="h-96 rounded-2xl border border-line bg-surface lg:col-span-7" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!product || !selectedVariant) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-14 text-center">
+        <div className="rounded-2xl border border-line bg-surface p-8">
+          <h1 className="text-xl font-bold text-ink">Listing Unavailable</h1>
+          <p className="mt-2 text-sm text-ink-muted">
+            This product is no longer published or its supplier is currently paused.
+          </p>
+          <Link
+            to="/catalog"
+            className="mt-5 inline-flex items-center gap-1.5 rounded-brand bg-brand px-4 py-2.5 text-xs font-semibold text-brand-ink hover:bg-brand-hover"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to Foodstuff Aisle
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const isSample = Boolean(product.isDemoSample);
+  const isSoldOut = !isSample && (Boolean(product.isSoldOut) || selectedVariant.stockQty <= 0);
 
   const lockPlan = calculateLockAndPay(soloUnitKobo + activeZone.baseFeeKobo, {
     depositPct: installmentSettings.defaultDepositPct,
@@ -104,6 +161,8 @@ export const ProductDetailPage: React.FC = () => {
     product.isPerishable &&
     product.allowedZoneCodes !== null &&
     !product.allowedZoneCodes.includes(activeZone.code);
+
+  const isCheckoutDisabled = isSample || isSoldOut || isZoneBlocked;
 
   const handleReviewFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     setMediaError(null);
@@ -149,6 +208,7 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const handleAddToCart = () => {
+    if (isCheckoutDisabled) return;
     const weightLabel = useCustomKg
       ? `Custom ${formatWeightFromGrams(effectiveWeightGrams)}`
       : selectedVariant.label;
@@ -620,20 +680,40 @@ export const ProductDetailPage: React.FC = () => {
                 </div>
               )}
 
+              {isSample && (
+                <div className="rounded-lg border border-amber-400/60 bg-amber-50 p-3 text-xs text-amber-950">
+                  <strong>Sample Catalog Preview:</strong> Checkout is disabled on sample listings.
+                  Only live approved vendor products can be added to your basket.
+                </div>
+              )}
+
+              {isSoldOut && (
+                <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-900">
+                  <strong>Sold Out:</strong> This pack size currently has 0 units in stock. Check
+                  another variant or check back when the vendor restocks.
+                </div>
+              )}
+
               {isZoneBlocked && (
                 <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
                   Fresh produce cannot ship to <strong>{selectedState}</strong>. Switch to Lagos,
-                  Abuja (FCT), Ibadan (Oyo), or Port Harcourt (Rivers) in the top bar.
+                  Abuja (FCT), Ibadan (Oyo), or Port Harcourt (Rivers) at checkout.
                 </div>
               )}
 
               <button
                 type="button"
-                disabled={isZoneBlocked}
+                disabled={isCheckoutDisabled}
                 onClick={handleAddToCart}
                 className="flex w-full items-center justify-center rounded-brand bg-brand px-5 py-3 text-sm font-semibold text-brand-ink transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {tab === 'gift' ? 'Add Gift Drop to Basket' : 'Add to Basket'}
+                {isSample
+                  ? 'Sample Preview — Checkout Disabled'
+                  : isSoldOut
+                    ? 'Sold Out'
+                    : tab === 'gift'
+                      ? 'Add Gift Drop to Basket'
+                      : 'Add to Basket'}
               </button>
 
               {addedBanner && (

@@ -6,6 +6,7 @@ import {
   Landmark,
   Mail,
   MessageSquare,
+  PackageCheck,
   Settings,
   ShieldCheck,
   Truck,
@@ -68,6 +69,13 @@ export const AdminLayout: React.FC = () => {
               <span className="flex items-center gap-2.5">
                 <BarChart3 className="h-4 w-4" />
                 Overview KPIs
+              </span>
+            </NavLink>
+
+            <NavLink to="/admin/moderation" className={navItemClass}>
+              <span className="flex items-center gap-2.5">
+                <PackageCheck className="h-4 w-4" />
+                Catalog &amp; Vendors
               </span>
             </NavLink>
 

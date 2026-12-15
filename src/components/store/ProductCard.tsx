@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Plus, Star } from 'lucide-react';
 import type { CatalogProduct } from '../../lib/catalogData.ts';
 import {
   calculateLockAndPay,
@@ -26,10 +26,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const cartKey = `${product.id}-${defaultVariant.id}-solo`;
   const cartItem = items.find((i) => i.key === cartKey);
 
+  const isSample = Boolean(product.isDemoSample);
+  const isSoldOut = !isSample && (Boolean(product.isSoldOut) || defaultVariant.stockQty <= 0);
+  const totalStock = product.totalAvailableStock ?? defaultVariant.stockQty;
+  const isLowStock = !isSample && !isSoldOut && totalStock > 0 && totalStock <= 5;
+
   const isZoneBlocked =
     product.isPerishable &&
     product.allowedZoneCodes !== null &&
     !product.allowedZoneCodes.includes(activeZone.code);
+
+  const canCheckout = !isSample && !isSoldOut && !isZoneBlocked;
 
   const lockPlan = calculateLockAndPay(activeSoloPriceKobo, {
     depositPct: installmentSettings.defaultDepositPct,
@@ -38,12 +45,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     graceHours: installmentSettings.defaultGraceHours,
   });
 
-  const perKgKobo = Math.round((activeSoloPriceKobo * 1000) / defaultVariant.weightGrams);
+  const perKgKobo = Math.round((activeSoloPriceKobo * 1000) / Math.max(1, defaultVariant.weightGrams));
   const slotsLeft = Math.max(0, product.groupTargetSlots - product.openPoolFilledSlots);
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
-    if (isZoneBlocked) return;
+    if (!canCheckout) return;
     addItem({
       key: cartKey,
       productId: product.id,
@@ -59,14 +66,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
   const handleStep = (e: React.MouseEvent, delta: number) => {
     e.preventDefault();
+    if (!canCheckout && delta > 0) return;
     updateQty(cartKey, delta);
   };
 
-  const topTag = isZoneBlocked
-    ? 'Metro Hubs only'
-    : activeGroupPriceKobo !== null
-      ? `Pool ${slotsLeft} left`
-      : null;
+  const topTag = isSample
+    ? { label: 'Sample', tone: 'bg-amber-100 text-amber-900 border border-amber-300' }
+    : isSoldOut
+      ? { label: 'Sold Out', tone: 'bg-red-100 text-red-900 border border-red-200' }
+      : isZoneBlocked
+        ? { label: 'Metro Hubs only', tone: 'bg-surface/95 text-ink border border-line' }
+        : activeGroupPriceKobo !== null
+          ? { label: `Pool ${slotsLeft} left`, tone: 'bg-surface/95 text-ink border border-line' }
+          : null;
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-line bg-surface transition hover:border-line-strong">
@@ -78,25 +90,48 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           src={product.imageUrl}
           alt={product.title}
           loading="lazy"
-          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+          className={`h-full w-full object-cover transition duration-300 group-hover:scale-[1.02] ${
+            isSoldOut ? 'opacity-65 grayscale-[30%]' : ''
+          }`}
         />
         {topTag && (
-          <span className="absolute left-3 top-3 rounded-md bg-surface/95 px-2.5 py-1 text-[11px] font-medium text-ink shadow-sm">
-            {topTag}
+          <span
+            className={`absolute left-3 top-3 rounded-md px-2.5 py-1 text-[11px] font-semibold shadow-sm ${topTag.tone}`}
+          >
+            {topTag.label}
+          </span>
+        )}
+        {isLowStock && (
+          <span className="absolute right-3 top-3 rounded-md bg-amber-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
+            Only {totalStock} left
           </span>
         )}
       </Link>
 
       <div className="flex flex-1 flex-col p-4">
-        <p className="text-xs text-ink-muted">
-          {formatWeightFromGrams(defaultVariant.weightGrams)} pack ({formatNairaFromKobo(perKgKobo)}
-          /kg)
-        </p>
+        <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+          <span className="truncate">
+            {formatWeightFromGrams(defaultVariant.weightGrams)} pack ({formatNairaFromKobo(perKgKobo)}
+            /kg)
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-ink">
+            <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+            {product.vendor.overallScore.toFixed(1)}
+          </span>
+        </div>
+
         <Link
           to={`/catalog/${product.slug}`}
-          className="mt-0.5 line-clamp-2 text-[15px] font-semibold leading-snug text-ink hover:text-brand"
+          className="mt-1 line-clamp-2 text-[15px] font-semibold leading-snug text-ink hover:text-brand"
         >
           {product.title}
+        </Link>
+
+        <Link
+          to={`/store/${product.vendor.slug}`}
+          className="mt-0.5 truncate text-[11px] text-ink-muted hover:text-brand"
+        >
+          {product.vendor.businessName} &middot; {product.vendor.pickupState}
         </Link>
 
         <div className="mt-3 flex items-baseline justify-between gap-2">
@@ -114,42 +149,55 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
             )}
           </div>
 
-          {!isZoneBlocked && (
-            <div className="shrink-0">
-              {cartItem ? (
-                <div className="inline-flex h-9 items-center rounded-brand border border-brand bg-brand text-brand-ink">
-                  <button
-                    type="button"
-                    aria-label="Decrease quantity"
-                    onClick={(e) => handleStep(e, -1)}
-                    className="flex h-full w-8 items-center justify-center rounded-l-brand transition hover:bg-brand-hover"
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="tabular-naira min-w-[24px] text-center text-xs font-semibold">
-                    {cartItem.qty}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Increase quantity"
-                    onClick={(e) => handleStep(e, 1)}
-                    className="flex h-full w-8 items-center justify-center rounded-r-brand transition hover:bg-brand-hover"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ) : (
+          <div className="shrink-0">
+            {isSample ? (
+              <span
+                title="Sample showcase listing — checkout disabled"
+                className="inline-flex h-9 items-center rounded-brand border border-amber-300 bg-amber-50 px-3 text-[11px] font-semibold text-amber-900"
+              >
+                Sample
+              </span>
+            ) : isSoldOut ? (
+              <button
+                type="button"
+                disabled
+                className="inline-flex h-9 cursor-not-allowed items-center rounded-brand border border-line bg-surface-soft px-3 text-[11px] font-semibold text-ink-muted"
+              >
+                Sold Out
+              </button>
+            ) : isZoneBlocked ? null : cartItem ? (
+              <div className="inline-flex h-9 items-center rounded-brand border border-brand bg-brand text-brand-ink">
                 <button
                   type="button"
-                  onClick={handleQuickAdd}
-                  className="inline-flex h-9 items-center gap-1 rounded-brand border border-line-strong bg-surface px-3.5 text-xs font-semibold text-ink transition hover:border-brand hover:bg-brand hover:text-brand-ink"
+                  aria-label="Decrease quantity"
+                  onClick={(e) => handleStep(e, -1)}
+                  className="flex h-full w-8 items-center justify-center rounded-l-brand transition hover:bg-brand-hover"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <span className="tabular-naira min-w-[24px] text-center text-xs font-semibold">
+                  {cartItem.qty}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Increase quantity"
+                  onClick={(e) => handleStep(e, 1)}
+                  className="flex h-full w-8 items-center justify-center rounded-r-brand transition hover:bg-brand-hover"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  Add
                 </button>
-              )}
-            </div>
-          )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleQuickAdd}
+                className="inline-flex h-9 items-center gap-1 rounded-brand border border-line-strong bg-surface px-3.5 text-xs font-semibold text-ink transition hover:border-brand hover:bg-brand hover:text-brand-ink"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mt-3 border-t border-line pt-2.5 text-xs text-ink-muted">
