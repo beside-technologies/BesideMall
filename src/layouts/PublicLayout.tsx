@@ -18,6 +18,7 @@ import { BrandLogo } from '../components/ui/BrandLogo.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { ThemeSwitcher } from '../components/ui/ThemeSwitcher.tsx';
 import { OfflineBanner } from '../components/ui/OfflineBanner.tsx';
+import { KycReminderBanner } from '../components/ui/KycReminderBanner.tsx';
 import { CartDrawer } from '../components/store/CartDrawer.tsx';
 import { useCart } from '../context/CartContext.tsx';
 import { useActiveBuyingRoom } from '../context/ActiveBuyingRoomContext.tsx';
@@ -76,6 +77,7 @@ export const PublicLayout: React.FC = () => {
   return (
     <div className="flex min-h-screen flex-col bg-bg text-ink">
       <OfflineBanner />
+      <KycReminderBanner />
 
       {/* Top Utility Bar */}
       <div className="border-b border-inverse-border bg-inverse-bg text-inverse-ink">

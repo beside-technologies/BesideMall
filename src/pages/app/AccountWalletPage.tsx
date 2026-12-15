@@ -28,6 +28,7 @@ import {
   type SavedDeliveryAddress,
 } from '../../lib/address.ts';
 import { uploadBesideMallFile } from '../../lib/storage.ts';
+import { BusinessKycCard } from '../../components/account/BusinessKycCard.tsx';
 import { useSettings } from '../../context/SettingsContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useCart } from '../../context/CartContext.tsx';
@@ -529,6 +530,9 @@ export const AccountWalletPage: React.FC = () => {
               {refNotice && <p className="text-[11px] text-ink-muted">{refNotice}</p>}
             </div>
           )}
+
+          {/* Business KYC / KYB Upload & Status (Restaurants, Traders, Farmers) */}
+          <BusinessKycCard />
         </div>
 
         {/* Right column: Live Orders & Transfer Proof Submission */}

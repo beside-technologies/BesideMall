@@ -578,6 +578,10 @@ export interface AdminModerationProduct {
   vendor_name: string;
   vendor_slug: string;
   vendor_status: string;
+  vendor_kyc_status?: 'unverified' | 'pending_review' | 'verified' | 'rejected';
+  vendor_can_publish_products?: boolean;
+  vendor_cac_document_url?: string | null;
+  vendor_passport_photo_url?: string | null;
   solo_price_kobo: number;
   group_price_kobo: number | null;
   weight_grams: number;
@@ -597,6 +601,11 @@ export interface AdminVendorRow {
   pickup_city: string;
   supplier_type: string;
   status: 'pending' | 'active' | 'warning' | 'suspended';
+  kyc_status?: 'unverified' | 'pending_review' | 'verified' | 'rejected';
+  can_publish_products?: boolean;
+  cac_or_nin?: string | null;
+  cac_document_url?: string | null;
+  passport_photo_url?: string | null;
   commission_pct: number;
   overall_score: number;
   product_count: number;
@@ -617,6 +626,9 @@ export interface AdminOnboardingApp {
   primary_items: string | null;
   fulfillment_mode: string | null;
   has_digital_scale: boolean;
+  cac_or_nin?: string | null;
+  cac_document_url?: string | null;
+  passport_photo_url?: string | null;
   status: 'pending_review' | 'approved' | 'needs_info' | 'rejected';
   approved_commission_pct: number | null;
   review_note: string | null;
@@ -751,6 +763,34 @@ export function useSetVendorStatus() {
       queryClient.invalidateQueries({ queryKey: ['admin-moderation'] });
       queryClient.invalidateQueries({ queryKey: ['catalog'] });
       queryClient.invalidateQueries({ queryKey: ['vendor-catalog'] });
+    },
+  });
+}
+
+export function useAdminSetVendorKycAndPosting() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: {
+      vendorId: string;
+      kycStatus?: 'unverified' | 'pending_review' | 'verified' | 'rejected';
+      canPublishProducts?: boolean;
+      note?: string;
+    }) => {
+      if (!isSupabaseConfigured || !supabase) throw new Error('Supabase is not configured');
+      const { data, error } = await supabase.rpc('admin_set_vendor_kyc_and_posting', {
+        p_vendor_id: input.vendorId,
+        p_kyc_status: input.kycStatus ?? null,
+        p_can_publish_products:
+          typeof input.canPublishProducts === 'boolean' ? input.canPublishProducts : null,
+        p_note: input.note ?? null,
+      });
+      if (error) throw new Error(error.message);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-moderation'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-onboarding'] });
     },
   });
 }

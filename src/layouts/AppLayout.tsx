@@ -17,6 +17,7 @@ import {
 import { BrandLogo } from '../components/ui/BrandLogo.tsx';
 import { ThemeSwitcher } from '../components/ui/ThemeSwitcher.tsx';
 import { OfflineBanner } from '../components/ui/OfflineBanner.tsx';
+import { KycReminderBanner } from '../components/ui/KycReminderBanner.tsx';
 import { CartDrawer } from '../components/store/CartDrawer.tsx';
 import { StateBlock } from '../components/ui/StateBlock.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
@@ -217,6 +218,7 @@ export const AppLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         <OfflineBanner />
+        <KycReminderBanner />
 
         {/* Mobile Header */}
         <div className="no-print sticky top-0 z-30 lg:hidden">

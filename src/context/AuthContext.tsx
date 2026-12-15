@@ -12,6 +12,10 @@ export interface UserProfile {
   default_state: string | null;
   default_city: string | null;
   default_address: string | null;
+  kyc_status?: 'unverified' | 'pending_review' | 'verified' | 'rejected' | null;
+  cac_or_nin?: string | null;
+  cac_document_url?: string | null;
+  passport_photo_url?: string | null;
   onboarding_completed_at: string | null;
 }
 
@@ -77,7 +81,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           supabase
             .from('profiles')
             .select(
-              'id, full_name, email, phone, account_type, business_name, default_state, default_city, default_address, onboarding_completed_at'
+              'id, full_name, email, phone, account_type, business_name, default_state, default_city, default_address, kyc_status, cac_or_nin, cac_document_url, passport_photo_url, onboarding_completed_at'
             )
             .eq('id', targetUser.id)
             .maybeSingle(),

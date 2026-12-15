@@ -3,8 +3,11 @@ import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
+  FileText,
+  Lock,
   PackageCheck,
   ShieldAlert,
+  ShieldCheck,
   Store,
   UserCheck,
   XCircle,
@@ -13,6 +16,7 @@ import { formatNairaFromKobo, formatWeightFromGrams } from '../../lib/money.ts';
 import {
   useAdminModerationQueue,
   useAdminOnboardingQueue,
+  useAdminSetVendorKycAndPosting,
   useApproveOnboarding,
   useCatalogRealtimeSync,
   useModerateProduct,
@@ -44,6 +48,7 @@ export const AdminModerationPage: React.FC = () => {
   const reviewOnboarding = useReviewOnboardingDecision();
   const moderateProduct = useModerateProduct();
   const setVendorStatus = useSetVendorStatus();
+  const setVendorKycAndPosting = useAdminSetVendorKycAndPosting();
   const setHeroFeatured = useAdminSetHeroFeatured();
   const { data: heroPinned = [] } = useHeroFeaturedProducts(8);
   const heroPinnedIds = new Set(heroPinned.map((h) => h.id));
@@ -295,6 +300,26 @@ export const AdminModerationPage: React.FC = () => {
                         >
                           {p.vendor_name}
                         </Link>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold ${
+                            p.vendor_kyc_status === 'verified'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : p.vendor_kyc_status === 'pending_review'
+                                ? 'bg-amber-100 text-amber-900'
+                                : 'bg-red-100 text-red-800'
+                          }`}
+                        >
+                          {p.vendor_kyc_status === 'verified'
+                            ? 'KYC Verified'
+                            : p.vendor_kyc_status === 'pending_review'
+                              ? 'KYC Pending'
+                              : 'No KYC'}
+                        </span>
+                        {p.vendor_can_publish_products === false && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-red-600 px-2 py-0.5 font-semibold text-white">
+                            <Lock className="h-3 w-3" /> Posting Restricted
+                          </span>
+                        )}
                       </div>
                       <p className="mt-1 text-sm font-bold text-ink">{p.title}</p>
                       <p className="mt-0.5 text-xs text-ink-muted">
@@ -364,6 +389,39 @@ export const AdminModerationPage: React.FC = () => {
                         <CheckCircle2 className="h-3.5 w-3.5" /> Approve Live
                       </button>
                     )}
+                    {p.vendor_kyc_status !== 'verified' && (
+                      <button
+                        type="button"
+                        disabled={setVendorKycAndPosting.isPending}
+                        onClick={async () => {
+                          const currentlyAllowed = p.vendor_can_publish_products !== false;
+                          try {
+                            await setVendorKycAndPosting.mutateAsync({
+                              vendorId: p.vendor_id,
+                              canPublishProducts: !currentlyAllowed,
+                              note: currentlyAllowed
+                                ? 'Restricted from posting until KYC is verified'
+                                : 'Posting re-enabled by admin',
+                            });
+                            setToast({
+                              type: 'ok',
+                              text: currentlyAllowed
+                                ? `Restricted ${p.vendor_name} from posting new products until KYC is completed.`
+                                : `Re-enabled product posting for ${p.vendor_name}.`,
+                            });
+                          } catch (err) {
+                            setToast({
+                              type: 'err',
+                              text: err instanceof Error ? err.message : 'Unable to update posting rule.',
+                            });
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                        {p.vendor_can_publish_products === false ? 'Allow Posting' : 'Restrict Posting'}
+                      </button>
+                    )}
                     {p.moderation_status !== 'rejected' && (
                       <button
                         type="button"
@@ -430,6 +488,41 @@ export const AdminModerationPage: React.FC = () => {
                         {app.has_digital_scale ? 'Yes' : 'No'}
                       </p>
                     )}
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                      {app.cac_or_nin && (
+                        <span className="font-mono-tabular rounded bg-surface-soft px-2 py-0.5 text-[11px] font-semibold text-ink">
+                          CAC / NIN: {app.cac_or_nin}
+                        </span>
+                      )}
+                      {app.cac_document_url ? (
+                        <a
+                          href={app.cac_document_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-brand/30 bg-brand/8 px-2.5 py-1 text-[11px] font-semibold text-brand hover:underline"
+                        >
+                          <FileText className="h-3 w-3" /> View CAC Document
+                        </a>
+                      ) : (
+                        <span className="rounded bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700">
+                          No CAC uploaded
+                        </span>
+                      )}
+                      {app.passport_photo_url ? (
+                        <a
+                          href={app.passport_photo_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-brand/30 bg-brand/8 px-2.5 py-1 text-[11px] font-semibold text-brand hover:underline"
+                        >
+                          <UserCheck className="h-3 w-3" /> View Passport Photo
+                        </a>
+                      ) : (
+                        <span className="rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                          No Passport uploaded
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {['pending_review', 'needs_info'].includes(app.status) && (
@@ -521,6 +614,78 @@ export const AdminModerationPage: React.FC = () => {
                     >
                       {v.status}
                     </span>
+                    <span
+                      className={`rounded px-2 py-0.5 font-semibold ${
+                        v.kyc_status === 'verified'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : v.kyc_status === 'pending_review'
+                            ? 'bg-amber-100 text-amber-900'
+                            : 'bg-red-100 text-red-800'
+                      }`}
+                    >
+                      {v.kyc_status === 'verified'
+                        ? 'KYC Verified'
+                        : v.kyc_status === 'pending_review'
+                          ? 'KYC Pending'
+                          : 'No KYC'}
+                    </span>
+                    {v.can_publish_products === false && (
+                      <span className="rounded bg-red-600 px-2 py-0.5 font-semibold text-white">
+                        Posting Restricted
+                      </span>
+                    )}
+                    {v.cac_document_url && (
+                      <a
+                        href={v.cac_document_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-brand hover:underline"
+                      >
+                        View CAC
+                      </a>
+                    )}
+                    {v.passport_photo_url && (
+                      <a
+                        href={v.passport_photo_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-brand hover:underline"
+                      >
+                        View Passport
+                      </a>
+                    )}
+                    {v.kyc_status !== 'verified' && (
+                      <button
+                        type="button"
+                        disabled={setVendorKycAndPosting.isPending}
+                        onClick={() =>
+                          setVendorKycAndPosting.mutate({
+                            vendorId: v.id,
+                            kycStatus: 'verified',
+                            canPublishProducts: true,
+                            note: 'KYC verified by admin',
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded bg-emerald px-2 py-0.5 font-semibold text-white hover:opacity-90"
+                      >
+                        <ShieldCheck className="h-3 w-3" /> Verify KYC
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={setVendorKycAndPosting.isPending}
+                      onClick={() =>
+                        setVendorKycAndPosting.mutate({
+                          vendorId: v.id,
+                          canPublishProducts: v.can_publish_products === false,
+                          note: 'Toggled posting permission from Vendors directory',
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded border border-line bg-surface-soft px-2 py-0.5 font-semibold text-ink hover:border-brand"
+                    >
+                      <Lock className="h-3 w-3" />
+                      {v.can_publish_products === false ? 'Allow Posting' : 'Restrict Posting'}
+                    </button>
                     <span className="capitalize text-ink-muted">{v.supplier_type}</span>
                     <span className="text-ink-muted">&middot;</span>
                     <span className="text-ink-muted">

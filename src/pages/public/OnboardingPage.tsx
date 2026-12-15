@@ -84,7 +84,11 @@ export const OnboardingPage: React.FC = () => {
   const [cacOrNin, setCacOrNin] = useState('');
   const [harvestSchedule, setHarvestSchedule] = useState('');
   const [kycDocName, setKycDocName] = useState<string | null>(null);
+  const [cacDocUrl, setCacDocUrl] = useState<string | null>(null);
+  const [passportName, setPassportName] = useState<string | null>(null);
+  const [passportPhotoUrl, setPassportPhotoUrl] = useState<string | null>(null);
   const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [uploadingPassport, setUploadingPassport] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedAppId, setSubmittedAppId] = useState<string | null>(null);
@@ -134,8 +138,25 @@ export const OnboardingPage: React.FC = () => {
     setUploadingDoc(false);
     if (res.ok) {
       setKycDocName(file.name);
+      setCacDocUrl(res.path || null);
     } else {
       setError(res.error || 'Document upload failed.');
+    }
+    e.target.value = '';
+  };
+
+  const handlePassportUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPassport(true);
+    setError(null);
+    const res = await uploadBesideMallFile('kyc-documents', 'passport', file);
+    setUploadingPassport(false);
+    if (res.ok) {
+      setPassportName(file.name);
+      setPassportPhotoUrl(res.path || null);
+    } else {
+      setError(res.error || 'Passport photo upload failed.');
     }
     e.target.value = '';
   };
@@ -188,6 +209,10 @@ export const OnboardingPage: React.FC = () => {
             includeOptional && accountType === 'farmer'
               ? harvestSchedule.trim() || null
               : null,
+          p_cac_document_url:
+            includeOptional && accountType !== 'individual' ? cacDocUrl : null,
+          p_passport_photo_url:
+            includeOptional && accountType !== 'individual' ? passportPhotoUrl : null,
         });
         if (rpcErr) throw rpcErr;
 
@@ -567,25 +592,50 @@ export const OnboardingPage: React.FC = () => {
               )}
             </div>
 
-            <div className="rounded-lg border border-dashed border-line-strong bg-surface-soft p-3 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-ink-muted">
-                  {kycDocName
-                    ? `Uploaded: ${kycDocName}`
-                    : 'Optional: CAC certificate, ID, or stall photo (PDF/JPG/PNG)'}
-                </span>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 font-semibold text-ink hover:border-brand">
-                  <Upload className="h-3.5 w-3.5 text-brand" />
-                  <span>{uploadingDoc ? 'Uploading...' : 'Attach File'}</span>
-                  <input
-                    type="file"
-                    accept="image/*,application/pdf"
-                    onChange={handleDocUpload}
-                    className="hidden"
-                  />
-                </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border border-dashed border-line-strong bg-surface-soft p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-ink-muted">
+                    {kycDocName
+                      ? `CAC: ${kycDocName}`
+                      : 'CAC Certificate (PDF/JPG/PNG)'}
+                  </span>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 font-semibold text-ink hover:border-brand">
+                    <Upload className="h-3.5 w-3.5 text-brand" />
+                    <span>{uploadingDoc ? 'Uploading...' : 'Upload CAC'}</span>
+                    <input
+                      type="file"
+                      accept="image/*,application/pdf"
+                      onChange={handleDocUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-dashed border-line-strong bg-surface-soft p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-ink-muted">
+                    {passportName
+                      ? `Passport: ${passportName}`
+                      : 'Passport Photograph (JPG/PNG)'}
+                  </span>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 font-semibold text-ink hover:border-brand">
+                    <Upload className="h-3.5 w-3.5 text-brand" />
+                    <span>{uploadingPassport ? 'Uploading...' : 'Upload Photo'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handlePassportUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               </div>
             </div>
+            <p className="text-[11px] text-ink-muted">
+              You can also upload or update your CAC document and passport photograph later inside Profile Settings.
+            </p>
 
             {error && <p className="text-xs font-medium text-danger">{error}</p>}
 
