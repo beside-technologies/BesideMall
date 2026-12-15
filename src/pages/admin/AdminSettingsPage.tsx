@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Plus } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext.tsx';
+import {
+  getEnabledPaymentMethods,
+  type PaymentMethodOption,
+} from '../../lib/settings.ts';
 import { formatNairaFromKobo } from '../../lib/money.ts';
 import { ALL_NIGERIA_STATES } from '../../lib/catalogData.ts';
 
@@ -54,27 +58,57 @@ export const AdminSettingsPage: React.FC = () => {
 
   const handleSavePolicies = async (e: React.FormEvent) => {
     e.preventDefault();
-    await updateInstallmentSettings(instDraft);
-    await updatePlatformSettings(platDraft);
+    if (
+      !platDraft.enableBankTransfer &&
+      !platDraft.enablePaystack &&
+      !platDraft.enableFlutterwave
+    ) {
+      setSavedToast('Enable at least one checkout payment method (e.g. Bank Transfer).');
+      return;
+    }
+
+    const { defaultMethod } = getEnabledPaymentMethods(platDraft);
+    const normalizedPlat = {
+      ...platDraft,
+      defaultPaymentMethod: defaultMethod ?? 'bank_transfer',
+    };
+
+    const [instRes, platRes] = await Promise.all([
+      updateInstallmentSettings(instDraft),
+      updatePlatformSettings(normalizedPlat),
+    ]);
+
+    if (!instRes.ok || !platRes.ok) {
+      setSavedToast(
+        `Could not save settings: ${platRes.error || instRes.error || 'Owner MFA (aal2) required.'}`
+      );
+      return;
+    }
+
+    setPlatDraft(normalizedPlat);
     setSavedToast(
-      `Policies saved. Storefront updated live (${instDraft.defaultDepositPct}% deposit, ${instDraft.defaultWindowMinDays}–${instDraft.defaultWindowMaxDays} days, bike cap ${platDraft.maxBikeWeightKg} kg).`
+      `Policies saved live (${instDraft.defaultDepositPct}% deposit, bike cap ${normalizedPlat.maxBikeWeightKg} kg, payment default: ${normalizedPlat.defaultPaymentMethod.replace('_', ' ')}).`
     );
   };
 
   const handleAddBank = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bankName.trim() || !accountName.trim() || !accountNumber.trim()) return;
-    await saveBankAccount({
+    const res = await saveBankAccount({
       bankName: bankName.trim(),
       accountName: accountName.trim(),
       accountNumber: accountNumber.trim(),
       instructions: 'Use your BM-PAY reference in transfer narration.',
       isActive: true,
     });
+    if (!res.ok) {
+      setSavedToast(`Could not add bank account: ${res.error}`);
+      return;
+    }
     setBankName('');
     setAccountName('');
     setAccountNumber('');
-    setSavedToast('Corporate bank account added.');
+    setSavedToast('Corporate bank account saved live in database.');
   };
 
   const handleCreateAd = (e: React.FormEvent) => {
@@ -410,6 +444,92 @@ export const AdminSettingsPage: React.FC = () => {
                     </span>
                   </label>
                 </div>
+              </div>
+            </div>
+
+            {/* Owner Checkout Payment Rails Kill Switches */}
+            <div className="rounded-xl border border-line bg-surface p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-ink">
+                    Checkout Payment Methods (Owner Control)
+                  </h2>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    Choose which payment options buyers see at checkout. Keep Bank Transfer active
+                    now and toggle Paystack or Flutterwave on once your live API keys are ready.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-bg p-3 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={platDraft.enableBankTransfer}
+                    onChange={(e) =>
+                      setPlatDraft({ ...platDraft, enableBankTransfer: e.target.checked })
+                    }
+                    className="mt-0.5 accent-brand"
+                  />
+                  <span>
+                    <strong className="block text-ink">Direct Bank Transfer</strong>
+                    <span className="text-ink-muted">Corporate NUBAN + NIP receipt proof</span>
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-bg p-3 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={platDraft.enablePaystack}
+                    onChange={(e) =>
+                      setPlatDraft({ ...platDraft, enablePaystack: e.target.checked })
+                    }
+                    className="mt-0.5 accent-brand"
+                  />
+                  <span>
+                    <strong className="block text-ink">Paystack</strong>
+                    <span className="text-ink-muted">Card, Bank &amp; USSD (API key required)</span>
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-bg p-3 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={platDraft.enableFlutterwave}
+                    onChange={(e) =>
+                      setPlatDraft({ ...platDraft, enableFlutterwave: e.target.checked })
+                    }
+                    className="mt-0.5 accent-brand"
+                  />
+                  <span>
+                    <strong className="block text-ink">Flutterwave</strong>
+                    <span className="text-ink-muted">Card &amp; Transfer (API key required)</span>
+                  </span>
+                </label>
+
+                <label className="block text-xs">
+                  <span className="font-semibold text-ink">Default Checkout Option</span>
+                  <select
+                    value={platDraft.defaultPaymentMethod}
+                    onChange={(e) =>
+                      setPlatDraft({
+                        ...platDraft,
+                        defaultPaymentMethod: e.target.value as PaymentMethodOption,
+                      })
+                    }
+                    className="mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs font-medium text-ink"
+                  >
+                    <option value="bank_transfer" disabled={!platDraft.enableBankTransfer}>
+                      Direct Bank Transfer
+                    </option>
+                    <option value="paystack" disabled={!platDraft.enablePaystack}>
+                      Paystack
+                    </option>
+                    <option value="flutterwave" disabled={!platDraft.enableFlutterwave}>
+                      Flutterwave
+                    </option>
+                  </select>
+                </label>
               </div>
             </div>
 

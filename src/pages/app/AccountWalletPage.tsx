@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  MapPin,
+  Package,
+  Upload,
+  XCircle,
+} from 'lucide-react';
 import { formatNairaFromKobo, formatWeightFromGrams } from '../../lib/money.ts';
 import { ALL_NIGERIA_STATES } from '../../lib/catalogData.ts';
 import {
@@ -9,24 +16,61 @@ import {
   saveDeliveryAddress,
   type SavedDeliveryAddress,
 } from '../../lib/address.ts';
+import { uploadBesideMallFile } from '../../lib/storage.ts';
 import { useSettings } from '../../context/SettingsContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
-import { isSupabaseConfigured, supabase } from '../../lib/supabase.ts';
-import { reportError } from '../../lib/telemetry.ts';
+import {
+  useBuyerCancelUnpaidOrder,
+  useMyOrders,
+  useOrdersRealtimeSync,
+  useSubmitBankTransferProof,
+  type BuyerOrderRow,
+} from '../../hooks/useOrders.ts';
 
-interface AccountOrderSummary {
-  orderNumber: string;
-  title: string;
-  weightGrams: number;
-  mode: string;
-  paidKobo: number;
-  balanceKobo: number;
-  status: string;
+const TIMELINE_STEPS = [
+  { key: 'placed', label: 'Placed' },
+  { key: 'verified', label: 'Paid' },
+  { key: 'accepted', label: 'Accepted' },
+  { key: 'preparing', label: 'Preparing' },
+  { key: 'delivered', label: 'Delivered' },
+];
+
+function getStepIndex(status: string): number {
+  switch (status) {
+    case 'awaiting_payment':
+    case 'awaiting_verification':
+      return 0;
+    case 'deposit_paid':
+    case 'pool_waiting':
+    case 'paid':
+    case 'ready_for_prep':
+      return 1;
+    case 'vendor_accepted':
+      return 2;
+    case 'preparing':
+    case 'ready_for_pickup':
+    case 'rider_assigned':
+    case 'picked_up':
+    case 'in_transit':
+      return 3;
+    case 'delivered':
+    case 'completed':
+      return 4;
+    default:
+      return -1;
+  }
 }
 
 export const AccountWalletPage: React.FC = () => {
-  const { installmentSettings, selectedState, setSelectedState } = useSettings();
+  const { selectedState, setSelectedState, bankAccounts, platformSettings } = useSettings();
   const { user } = useAuth();
+
+  useOrdersRealtimeSync(Boolean(user));
+  const { data: orders = [], isLoading: loadingOrders, error: ordersError } = useMyOrders(
+    Boolean(user)
+  );
+  const submitProof = useSubmitBankTransferProof();
+  const cancelOrder = useBuyerCancelUnpaidOrder();
 
   const [addressForm, setAddressForm] = useState<SavedDeliveryAddress>({
     fullName: '',
@@ -38,89 +82,24 @@ export const AccountWalletPage: React.FC = () => {
   const [savingAddress, setSavingAddress] = useState(false);
   const [addressNotice, setAddressNotice] = useState<string | null>(null);
 
-  const demoOrders: AccountOrderSummary[] = [
-    {
-      orderNumber: 'BM-884102',
-      title: 'Stone-Free Parboiled Local Rice (25 kg)',
-      weightGrams: 25_000,
-      mode: 'Lock & Pay',
-      paidKobo: 2_600_000,
-      balanceKobo: 2_600_000,
-      status: `${installmentSettings.defaultDepositPct}% deposit verified — balance due in ${installmentSettings.defaultWindowMaxDays}d`,
-    },
-    {
-      orderNumber: 'BM-883940',
-      title: 'BesideMall Family Foodstuff Gift Box',
-      weightGrams: 12_000,
-      mode: 'Gift Drop',
-      paidKobo: 6_550_000,
-      balanceKobo: 0,
-      status: 'Surprise link unclaimed — share /gift/BM-GIFT-3310',
-    },
-  ];
+  // Inline Bank Transfer proof submission state per order
+  const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
+  const [senderName, setSenderName] = useState('');
+  const [senderBank, setSenderBank] = useState('');
+  const [bankSessionId, setBankSessionId] = useState('');
+  const [bankAccountId, setBankAccountId] = useState('');
+  const [receiptPath, setReceiptPath] = useState('');
+  const [receiptName, setReceiptName] = useState<string | null>(null);
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
+  const [orderNotice, setOrderNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  const [activeOrders, setActiveOrders] = useState<AccountOrderSummary[]>(
-    isSupabaseConfigured ? [] : demoOrders
-  );
-  const [loadingOrders, setLoadingOrders] = useState<boolean>(
-    Boolean(isSupabaseConfigured && user)
-  );
+  const activeBanks = bankAccounts.filter((b) => b.isActive);
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase || !user) {
-      if (isSupabaseConfigured) {
-        setActiveOrders([]);
-      }
-      setLoadingOrders(false);
-      return;
+    if (!bankAccountId && activeBanks[0]) {
+      setBankAccountId(activeBanks[0].id);
     }
-
-    let active = true;
-    setLoadingOrders(true);
-
-    async function loadUserOrders() {
-      if (!supabase || !user) return;
-      try {
-        const { data, error } = await supabase
-          .from('orders')
-          .select('order_number, order_mode, total_weight_grams, paid_kobo, total_kobo, status')
-          .eq('buyer_user_id', user.id)
-          .order('created_at', { ascending: false })
-          .limit(25);
-
-        if (error) {
-          reportError(error, { area: 'account', action: 'load_user_orders' });
-          return;
-        }
-        if (active && data) {
-          setActiveOrders(
-            data.map((row: Record<string, unknown>) => {
-              const total = Number(row.total_kobo ?? 0);
-              const paid = Number(row.paid_kobo ?? 0);
-              return {
-                orderNumber: String(row.order_number),
-                title: `BesideMall Order ${String(row.order_number)}`,
-                weightGrams: Number(row.total_weight_grams ?? 0),
-                mode: String(row.order_mode ?? 'standard').replace(/_/g, ' '),
-                paidKobo: paid,
-                balanceKobo: Math.max(0, total - paid),
-                status: String(row.status ?? 'awaiting_payment').replace(/_/g, ' '),
-              };
-            })
-          );
-        }
-      } catch (err) {
-        reportError(err, { area: 'account', action: 'load_user_orders_exception' });
-      } finally {
-        if (active) setLoadingOrders(false);
-      }
-    }
-
-    void loadUserOrders();
-    return () => {
-      active = false;
-    };
-  }, [user]);
+  }, [activeBanks, bankAccountId]);
 
   useEffect(() => {
     let active = true;
@@ -153,11 +132,82 @@ export const AccountWalletPage: React.FC = () => {
     );
   };
 
+  const handleReceiptChange = async (orderNumber: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingReceipt(true);
+    setOrderNotice(null);
+    const res = await uploadBesideMallFile('payment-receipts', orderNumber, file);
+    if (res.ok && res.path) {
+      setReceiptPath(res.path);
+      setReceiptName(file.name);
+    } else {
+      setOrderNotice({ type: 'err', text: res.error || 'Receipt upload failed.' });
+    }
+    setUploadingReceipt(false);
+    e.target.value = '';
+  };
+
+  const handleOrderProofSubmit = async (ord: BuyerOrderRow, e: React.FormEvent) => {
+    e.preventDefault();
+    setOrderNotice(null);
+    if (!receiptPath) {
+      setOrderNotice({ type: 'err', text: 'Please upload your bank transfer receipt image/PDF.' });
+      return;
+    }
+
+    try {
+      await submitProof.mutateAsync({
+        orderId: ord.id,
+        bankAccountId: bankAccountId || null,
+        senderName: senderName.trim() || addressForm.fullName || 'BesideMall Customer',
+        senderBank,
+        bankSessionId,
+        receiptPath,
+        paymentStage:
+          ord.order_mode === 'lock_pay'
+            ? ord.status === 'deposit_paid'
+              ? 'balance'
+              : 'deposit'
+            : 'full',
+      });
+      setOrderNotice({
+        type: 'ok',
+        text: `Transfer proof (${bankSessionId}) submitted for ${ord.order_number}. Finance will verify shortly.`,
+      });
+      setPayingOrderId(null);
+      setBankSessionId('');
+      setReceiptPath('');
+      setReceiptName(null);
+    } catch (err) {
+      setOrderNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to submit transfer proof.',
+      });
+    }
+  };
+
+  const handleCancelOrder = async (ord: BuyerOrderRow) => {
+    setOrderNotice(null);
+    try {
+      await cancelOrder.mutateAsync(ord.id);
+      setOrderNotice({
+        type: 'ok',
+        text: `Order ${ord.order_number} cancelled and reserved stock released.`,
+      });
+    } catch (err) {
+      setOrderNotice({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to cancel order.',
+      });
+    }
+  };
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
-      <h1 className="text-2xl font-bold text-ink">My Orders &amp; BesideMall Wallet</h1>
+      <h1 className="text-2xl font-bold text-ink">My Orders &amp; Delivery Profile</h1>
       <p className="mt-1 text-sm text-ink-muted">
-        Track active Lock &amp; Pay balances, Buy Together pools, and Gift Drop links.
+        Track live order status, submit bank transfer proofs, and manage your default address.
       </p>
 
       <div className="mt-6 grid gap-6 md:grid-cols-12">
@@ -175,8 +225,10 @@ export const AccountWalletPage: React.FC = () => {
             </div>
             <p className="mt-3 text-lg font-bold text-ink">Wallet Coming Soon</p>
             <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-              Direct wallet top-ups and credits are launching soon. For now, pay cleanly via bank
-              transfer, Lock &amp; Pay instalments, Group Buy pools, or Pay For Me links.
+              Direct wallet top-ups are launching soon. Active checkout payments run cleanly via
+              direct corporate bank transfer
+              {platformSettings.enablePaystack ? ', Paystack' : ''}
+              {platformSettings.enableFlutterwave ? ', Flutterwave' : ''}.
             </p>
           </div>
 
@@ -261,76 +313,303 @@ export const AccountWalletPage: React.FC = () => {
           </form>
         </div>
 
-        {/* Orders */}
+        {/* Right column: Live Orders & Transfer Proof Submission */}
         <div className="space-y-4 md:col-span-7">
-          {loadingOrders ? (
-            <div className="rounded-xl border border-line bg-surface p-6 text-xs text-ink-muted">
-              Loading your orders...
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-ink">Live Orders ({orders.length})</h2>
+            <Link to="/catalog" className="text-xs font-semibold text-brand hover:underline">
+              Shop Foodstuff &rarr;
+            </Link>
+          </div>
+
+          {orderNotice && (
+            <div
+              className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium ${
+                orderNotice.type === 'ok'
+                  ? 'border-emerald/30 bg-emerald-soft text-emerald'
+                  : 'border-red-300 bg-red-50 text-red-900'
+              }`}
+            >
+              {orderNotice.type === 'ok' ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              )}
+              <span>{orderNotice.text}</span>
             </div>
-          ) : activeOrders.length === 0 ? (
-            <div className="rounded-xl border border-line bg-surface p-6 text-xs text-ink-muted">
-              <p className="font-semibold text-ink">No orders yet</p>
-              <p className="mt-1">
-                {isSupabaseConfigured && !user
-                  ? 'Sign in to view your live BesideMall orders, Lock & Pay schedules, and Gift Drops.'
-                  : 'Your placed foodstuff orders and active Lock & Pay balances will appear here.'}
+          )}
+
+          {!user ? (
+            <div className="rounded-2xl border border-line bg-surface p-8 text-center">
+              <Package className="mx-auto h-8 w-8 text-ink-muted" />
+              <p className="mt-3 text-sm font-semibold text-ink">Sign in to view your orders</p>
+              <p className="mt-1 text-xs text-ink-muted">
+                Track bank transfer approvals, Lock &amp; Pay balances, and deliveries in real time.
               </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {isSupabaseConfigured && !user && (
-                  <Link
-                    to="/auth"
-                    className="rounded-brand bg-brand px-4 py-2 font-semibold text-white hover:bg-brand-hover"
-                  >
-                    Sign In
-                  </Link>
-                )}
-                <Link
-                  to="/catalog"
-                  className="rounded-brand border border-line px-4 py-2 font-semibold text-ink hover:bg-surface-alt"
-                >
-                  Browse Foodstuff Catalog
-                </Link>
-              </div>
+              <Link
+                to="/auth"
+                className="mt-4 inline-flex rounded-brand bg-brand px-4 py-2.5 text-xs font-semibold text-brand-ink hover:bg-brand-hover"
+              >
+                Sign In with Email Code
+              </Link>
+            </div>
+          ) : ordersError ? (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-900">
+              {ordersError.message}
+            </div>
+          ) : loadingOrders ? (
+            <div className="space-y-3">
+              <div className="h-36 animate-pulse rounded-2xl border border-line bg-surface" />
+              <div className="h-36 animate-pulse rounded-2xl border border-line bg-surface" />
+            </div>
+          ) : orders.length === 0 ? (
+            <div className="rounded-2xl border border-line bg-surface p-8 text-center">
+              <p className="text-sm font-semibold text-ink">No orders placed yet</p>
+              <p className="mt-1 text-xs text-ink-muted">
+                Browse verified Nigerian foodstuff vendors and check out cleanly via bank transfer.
+              </p>
+              <Link
+                to="/catalog"
+                className="mt-4 inline-flex rounded-brand bg-brand px-4 py-2.5 text-xs font-semibold text-brand-ink hover:bg-brand-hover"
+              >
+                Explore Foodstuff Aisle
+              </Link>
             </div>
           ) : (
-            activeOrders.map((ord) => (
-              <div
-                key={ord.orderNumber}
-                className="rounded-xl border border-line bg-surface p-5 text-xs"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-ink">
-                    {ord.orderNumber} &mdash; {ord.mode}
-                  </span>
-                  <span className="rounded-md bg-surface-soft px-2.5 py-1 font-medium text-ink">
-                    {formatWeightFromGrams(ord.weightGrams)}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-sm font-bold text-ink">{ord.title}</p>
-                <p className="mt-1 text-ink-muted">{ord.status}</p>
+            orders.map((ord) => {
+              const balanceKobo = Math.max(0, ord.total_kobo - ord.paid_kobo);
+              const stepIdx = getStepIndex(ord.status);
+              const canSubmitProof =
+                platformSettings.enableBankTransfer &&
+                (ord.status === 'awaiting_payment' ||
+                  (ord.status === 'deposit_paid' && balanceKobo > 0));
+              const canCancel = ord.status === 'awaiting_payment' && ord.paid_kobo === 0;
+              const isPayingThis = payingOrderId === ord.id;
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                  <span>
-                    Paid:{' '}
-                    <strong className="tabular-naira">
-                      {formatNairaFromKobo(ord.paidKobo)}
-                    </strong>
-                    {ord.balanceKobo > 0 && (
-                      <>
-                        {' '}
-                        | Balance:{' '}
-                        <strong className="tabular-naira text-accent">
-                          {formatNairaFromKobo(ord.balanceKobo)}
-                        </strong>
-                      </>
-                    )}
-                  </span>
-                  <Link to="/catalog" className="font-semibold text-brand hover:underline">
-                    Browse Catalog
-                  </Link>
-                </div>
-              </div>
-            ))
+              return (
+                <article
+                  key={ord.id}
+                  className="space-y-3 rounded-2xl border border-line bg-surface p-5 text-xs"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-bold text-ink">
+                          {ord.order_number}
+                        </span>
+                        <span className="rounded bg-surface-soft px-2 py-0.5 text-[11px] font-semibold capitalize text-brand">
+                          {ord.status.replace(/_/g, ' ')}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-ink-muted">
+                        Vendor:{' '}
+                        <Link
+                          to={`/store/${ord.vendor_slug}`}
+                          className="font-medium text-ink hover:text-brand"
+                        >
+                          {ord.vendor_name}
+                        </Link>{' '}
+                        &middot; Ref:{' '}
+                        <span className="font-mono font-semibold text-ink">
+                          {ord.payment_reference}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="text-right">
+                      <p className="tabular-naira text-sm font-bold text-ink">
+                        {formatNairaFromKobo(ord.total_kobo)}
+                      </p>
+                      <p className="text-[11px] text-ink-muted">
+                        Paid: {formatNairaFromKobo(ord.paid_kobo)}
+                        {balanceKobo > 0 && ` · Due: ${formatNairaFromKobo(balanceKobo)}`}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Line Items */}
+                  <div className="rounded-lg border border-line bg-bg px-3 py-2">
+                    {ord.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between py-1 text-[11px]"
+                      >
+                        <span className="text-ink">
+                          {item.qty}x <strong>{item.title}</strong> ({item.variant_label})
+                        </span>
+                        <span className="tabular-naira font-semibold text-ink">
+                          {formatNairaFromKobo(item.line_total_kobo)}
+                        </span>
+                      </div>
+                    ))}
+                    <p className="mt-1 border-t border-line pt-1 text-[11px] text-ink-muted">
+                      Weight: {formatWeightFromGrams(ord.total_weight_grams)} &middot; Delivery:{' '}
+                      {ord.delivery_city}, {ord.delivery_state}
+                    </p>
+                  </div>
+
+                  {/* Live Status Step Bar */}
+                  {stepIdx >= 0 && (
+                    <div className="grid grid-cols-5 gap-1.5 pt-1">
+                      {TIMELINE_STEPS.map((s, idx) => (
+                        <div key={s.key} className="text-center">
+                          <div
+                            className={`h-1.5 rounded-full ${
+                              idx <= stepIdx ? 'bg-brand' : 'bg-surface-soft'
+                            }`}
+                          />
+                          <span
+                            className={`mt-1 block text-[10px] font-medium ${
+                              idx <= stepIdx ? 'text-ink' : 'text-ink-muted'
+                            }`}
+                          >
+                            {s.label}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Transfer Proofs History */}
+                  {ord.proofs.length > 0 && (
+                    <div className="space-y-1.5 rounded-lg bg-surface-soft p-2.5 text-[11px]">
+                      {ord.proofs.map((pp) => (
+                        <div key={pp.id} className="flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            NIP <strong>{pp.bank_session_id}</strong> ({pp.sender_bank}) &mdash;{' '}
+                            {formatNairaFromKobo(pp.amount_kobo)}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 font-semibold uppercase ${
+                              pp.status === 'approved'
+                                ? 'bg-emerald-soft text-emerald'
+                                : pp.status === 'rejected'
+                                  ? 'bg-red-100 text-red-800'
+                                  : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            {pp.status}
+                          </span>
+                          {pp.review_note && (
+                            <p className="w-full text-ink-muted">Note: {pp.review_note}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Actions for Unpaid Orders */}
+                  {(canSubmitProof || canCancel) && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {canSubmitProof && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPayingOrderId(isPayingThis ? null : ord.id);
+                            setSenderName(addressForm.fullName || '');
+                          }}
+                          className="rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-brand-ink hover:bg-brand-hover"
+                        >
+                          {isPayingThis ? 'Close Transfer Form' : 'Submit Bank Transfer Proof'}
+                        </button>
+                      )}
+                      {canCancel && (
+                        <button
+                          type="button"
+                          disabled={cancelOrder.isPending}
+                          onClick={() => handleCancelOrder(ord)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" /> Cancel Unpaid Order
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Inline Bank Transfer Proof Form */}
+                  {isPayingThis && (
+                    <form
+                      onSubmit={(e) => handleOrderProofSubmit(ord, e)}
+                      className="space-y-2.5 rounded-xl border border-brand/30 bg-bg p-3.5"
+                    >
+                      <p className="font-semibold text-ink">
+                        Transfer {formatNairaFromKobo(balanceKobo)} using narration{' '}
+                        <span className="font-mono text-brand">{ord.payment_reference}</span>
+                      </p>
+
+                      {activeBanks.length > 0 && (
+                        <div className="space-y-1 rounded-lg bg-surface-soft p-2.5">
+                          {activeBanks.map((b) => (
+                            <div key={b.id}>
+                              <strong>{b.bankName}</strong> &mdash; {b.accountName} (
+                              <span className="font-mono font-bold text-brand">
+                                {b.accountNumber}
+                              </span>
+                              )
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          required
+                          value={senderName}
+                          onChange={(e) => setSenderName(e.target.value)}
+                          placeholder="Sender account name"
+                          className="rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={senderBank}
+                          onChange={(e) => setSenderBank(e.target.value)}
+                          placeholder="Sender bank"
+                          className="rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"
+                        />
+                      </div>
+
+                      <input
+                        type="text"
+                        required
+                        minLength={6}
+                        value={bankSessionId}
+                        onChange={(e) => setBankSessionId(e.target.value)}
+                        placeholder="NIP Session ID / Transfer Reference"
+                        className="w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs text-ink"
+                      />
+
+                      <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong bg-surface-soft px-3 py-2.5 font-medium text-ink hover:border-brand">
+                        <Upload className="h-3.5 w-3.5 text-brand" />
+                        <span>
+                          {uploadingReceipt
+                            ? 'Uploading...'
+                            : receiptName
+                              ? `Attached: ${receiptName}`
+                              : 'Attach Transfer Receipt (Image / PDF)'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*,application/pdf"
+                          disabled={uploadingReceipt}
+                          onChange={(e) => handleReceiptChange(ord.order_number, e)}
+                          className="hidden"
+                        />
+                      </label>
+
+                      <button
+                        type="submit"
+                        disabled={submitProof.isPending || uploadingReceipt}
+                        className="w-full rounded-brand bg-brand px-4 py-2 text-xs font-semibold text-brand-ink hover:bg-brand-hover disabled:opacity-50"
+                      >
+                        {submitProof.isPending ? 'Submitting...' : 'Submit Proof'}
+                      </button>
+                    </form>
+                  )}
+                </article>
+              );
+            })
           )}
         </div>
       </div>

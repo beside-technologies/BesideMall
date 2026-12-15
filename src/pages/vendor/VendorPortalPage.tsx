@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  ClipboardList,
   Copy,
   Edit3,
   Eye,
@@ -34,8 +35,14 @@ import {
   useUpsertVendorProduct,
   type VendorDashboardProduct,
 } from '../../hooks/useCatalog.ts';
+import {
+  useOrdersRealtimeSync,
+  useVendorDecideOrder,
+  useVendorOrders,
+  useVendorStartPreparing,
+} from '../../hooks/useOrders.ts';
 
-type VendorTab = 'catalog' | 'form';
+type VendorTab = 'catalog' | 'orders' | 'form';
 
 interface VariantDraft {
   id?: string;
@@ -55,13 +62,17 @@ const EMPTY_VARIANT: VariantDraft = {
 
 export const VendorPortalPage: React.FC = () => {
   useCatalogRealtimeSync();
+  useOrdersRealtimeSync(true);
   const { platformSettings } = useSettings();
   const { data, isLoading, error } = useMyVendorCatalog();
   const { data: categories = [] } = useCatalogCategories();
+  const { data: vendorOrders = [] } = useVendorOrders(Boolean(data?.vendor));
 
   const upsertMutation = useUpsertVendorProduct();
   const stockMutation = useUpdateVariantStock();
   const publishMutation = useToggleProductPublished();
+  const decideOrder = useVendorDecideOrder();
+  const startPreparing = useVendorStartPreparing();
 
   const [activeTab, setActiveTab] = useState<VendorTab>('catalog');
   const [copiedStore, setCopiedStore] = useState(false);
@@ -428,6 +439,17 @@ export const VendorPortalPage: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab('orders')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+              activeTab === 'orders'
+                ? 'bg-brand text-brand-ink'
+                : 'bg-surface text-ink-muted hover:text-ink'
+            }`}
+          >
+            <ClipboardList className="h-3.5 w-3.5" /> Incoming Orders ({vendorOrders.length})
+          </button>
+          <button
+            type="button"
             onClick={() => {
               if (activeTab !== 'form') resetForm();
               setActiveTab('form');
@@ -618,7 +640,150 @@ export const VendorPortalPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: ADD / EDIT PRODUCT FORM */}
+      {/* TAB 2: LIVE INCOMING ORDERS (Accept / Start Prep / Reject) */}
+      {activeTab === 'orders' && (
+        <div className="space-y-3">
+          {vendorOrders.length === 0 ? (
+            <div className="rounded-2xl border border-line bg-surface p-10 text-center">
+              <p className="text-base font-semibold text-ink">No customer orders yet</p>
+              <p className="mt-1 text-sm text-ink-muted">
+                Once buyers complete payment and Finance verifies their transfer, paid orders appear
+                here immediately for you to accept and prepare.
+              </p>
+            </div>
+          ) : (
+            vendorOrders.map((ord) => {
+              const canDecide = ['paid', 'ready_for_prep'].includes(ord.status);
+              const canStartPrep = ord.status === 'vendor_accepted';
+
+              return (
+                <div
+                  key={ord.id}
+                  className="rounded-xl border border-line bg-surface p-4 text-xs sm:p-5"
+                >
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-bold text-ink">
+                          {ord.order_number}
+                        </span>
+                        <span className="rounded bg-surface-soft px-2 py-0.5 text-[11px] font-semibold capitalize text-brand">
+                          {ord.status.replace(/_/g, ' ')}
+                        </span>
+                        <span className="text-ink-muted">
+                          {ord.delivery_city}, {ord.delivery_state}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-ink-muted">
+                        Subtotal:{' '}
+                        <strong className="tabular-naira text-ink">
+                          {formatNairaFromKobo(ord.subtotal_kobo)}
+                        </strong>{' '}
+                        &middot; Total Weight: {formatWeightFromGrams(ord.total_weight_grams)}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canDecide && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={decideOrder.isPending}
+                            onClick={async () => {
+                              try {
+                                await decideOrder.mutateAsync({
+                                  orderId: ord.id,
+                                  decision: 'accept',
+                                });
+                                setToast({
+                                  type: 'ok',
+                                  text: `Order ${ord.order_number} accepted.`,
+                                });
+                              } catch (err) {
+                                setToast({
+                                  type: 'err',
+                                  text: err instanceof Error ? err.message : 'Accept failed.',
+                                });
+                              }
+                            }}
+                            className="rounded-lg bg-emerald px-3.5 py-2 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                          >
+                            Accept Order
+                          </button>
+                          <button
+                            type="button"
+                            disabled={decideOrder.isPending}
+                            onClick={async () => {
+                              try {
+                                await decideOrder.mutateAsync({
+                                  orderId: ord.id,
+                                  decision: 'reject',
+                                  reason: 'Out of stock at stall',
+                                });
+                                setToast({
+                                  type: 'ok',
+                                  text: `Order ${ord.order_number} rejected and stock restored.`,
+                                });
+                              } catch (err) {
+                                setToast({
+                                  type: 'err',
+                                  text: err instanceof Error ? err.message : 'Reject failed.',
+                                });
+                              }
+                            }}
+                            className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
+
+                      {canStartPrep && (
+                        <button
+                          type="button"
+                          disabled={startPreparing.isPending}
+                          onClick={async () => {
+                            try {
+                              await startPreparing.mutateAsync(ord.id);
+                              setToast({
+                                type: 'ok',
+                                text: `Order ${ord.order_number} marked Preparing.`,
+                              });
+                            } catch (err) {
+                              setToast({
+                                type: 'err',
+                                text: err instanceof Error ? err.message : 'Update failed.',
+                              });
+                            }
+                          }}
+                          className="rounded-lg bg-brand px-3.5 py-2 font-semibold text-brand-ink hover:bg-brand-hover disabled:opacity-50"
+                        >
+                          Start Preparing
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-3 rounded-lg border border-line bg-bg px-3 py-2">
+                    {ord.items.map((item) => (
+                      <div key={item.id} className="flex justify-between py-0.5">
+                        <span className="text-ink">
+                          {item.qty}x <strong>{item.title}</strong> ({item.variant_label})
+                        </span>
+                        <span className="tabular-naira font-semibold text-ink">
+                          {formatNairaFromKobo(item.line_total_kobo)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: ADD / EDIT PRODUCT FORM */}
       {activeTab === 'form' && (
         <form
           onSubmit={handleSubmitProduct}

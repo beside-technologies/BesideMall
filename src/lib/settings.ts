@@ -8,6 +8,8 @@ export interface InstallmentSettings {
   reminderOffsetsDays: number[];
 }
 
+export type PaymentMethodOption = 'bank_transfer' | 'paystack' | 'flutterwave';
+
 export interface PlatformSettings {
   defaultVendorCommissionPct: number;
   defaultFarmerCommissionPct: number;
@@ -36,6 +38,26 @@ export interface PlatformSettings {
   showDemoFill: boolean;
   demoFillThreshold: number;
   autoApproveVendorMinScore: number;
+  enableBankTransfer: boolean;
+  enablePaystack: boolean;
+  enableFlutterwave: boolean;
+  defaultPaymentMethod: PaymentMethodOption;
+}
+
+export function getEnabledPaymentMethods(settings: PlatformSettings): {
+  methods: PaymentMethodOption[];
+  defaultMethod: PaymentMethodOption | null;
+} {
+  const methods: PaymentMethodOption[] = [];
+  if (settings.enableBankTransfer) methods.push('bank_transfer');
+  if (settings.enablePaystack) methods.push('paystack');
+  if (settings.enableFlutterwave) methods.push('flutterwave');
+
+  const defaultMethod = methods.includes(settings.defaultPaymentMethod)
+    ? settings.defaultPaymentMethod
+    : methods[0] ?? null;
+
+  return { methods, defaultMethod };
 }
 
 export interface CorporateBankAccount {
@@ -137,6 +159,10 @@ export const INITIAL_PLATFORM_SETTINGS: PlatformSettings = {
   showDemoFill: true,
   demoFillThreshold: 12,
   autoApproveVendorMinScore: 4.7,
+  enableBankTransfer: true,
+  enablePaystack: false,
+  enableFlutterwave: false,
+  defaultPaymentMethod: 'bank_transfer',
 };
 
 export const INITIAL_PRICE_REQUESTS: PriceChangeRequest[] = [

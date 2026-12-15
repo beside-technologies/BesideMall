@@ -12,6 +12,7 @@ import {
 } from '../lib/settings.ts';
 import { resolveZoneForState, type DeliveryZone } from '../lib/catalogData.ts';
 import { isSupabaseConfigured, supabase } from '../lib/supabase.ts';
+import { useAuth } from './AuthContext.tsx';
 
 interface SettingsContextValue {
   platformSettings: PlatformSettings;
@@ -25,10 +26,10 @@ interface SettingsContextValue {
   activeZone: DeliveryZone;
   setSelectedState: (stateName: string) => void;
   setPreferHubPickup: (val: boolean) => void;
-  updateInstallmentSettings: (next: InstallmentSettings) => Promise<void>;
-  updatePlatformSettings: (next: PlatformSettings) => Promise<void>;
-  saveBankAccount: (acct: Omit<CorporateBankAccount, 'id'> & { id?: string }) => Promise<void>;
-  toggleBankAccount: (id: string) => Promise<void>;
+  updateInstallmentSettings: (next: InstallmentSettings) => Promise<{ ok: boolean; error?: string }>;
+  updatePlatformSettings: (next: PlatformSettings) => Promise<{ ok: boolean; error?: string }>;
+  saveBankAccount: (acct: Omit<CorporateBankAccount, 'id'> & { id?: string }) => Promise<{ ok: boolean; error?: string }>;
+  toggleBankAccount: (id: string) => Promise<{ ok: boolean; error?: string }>;
   submitPriceChangeRequest: (
     req: Omit<PriceChangeRequest, 'id' | 'status' | 'createdAt'>
   ) => void;
@@ -44,6 +45,7 @@ interface SettingsContextValue {
 const SettingsContext = createContext<SettingsContextValue | undefined>(undefined);
 
 export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(INITIAL_PLATFORM_SETTINGS);
   const [installmentSettings, setInstallmentSettings] = useState<InstallmentSettings>(
     INITIAL_INSTALLMENT_SETTINGS
@@ -102,6 +104,16 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           showDemoFill: d.show_demo_fill !== undefined ? Boolean(d.show_demo_fill) : prev.showDemoFill,
           demoFillThreshold: Number(d.demo_fill_threshold ?? prev.demoFillThreshold),
           autoApproveVendorMinScore: Number(d.auto_approve_vendor_min_score ?? prev.autoApproveVendorMinScore),
+          enableBankTransfer:
+            d.enable_bank_transfer !== undefined ? Boolean(d.enable_bank_transfer) : prev.enableBankTransfer,
+          enablePaystack:
+            d.enable_paystack !== undefined ? Boolean(d.enable_paystack) : prev.enablePaystack,
+          enableFlutterwave:
+            d.enable_flutterwave !== undefined ? Boolean(d.enable_flutterwave) : prev.enableFlutterwave,
+          defaultPaymentMethod:
+            d.default_payment_method === 'paystack' || d.default_payment_method === 'flutterwave'
+              ? d.default_payment_method
+              : 'bank_transfer',
         }));
       }
 
@@ -127,12 +139,44 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, []);
 
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !user) {
+      if (isSupabaseConfigured) setBankAccounts([]);
+      return;
+    }
+    let active = true;
+    async function loadBankAccounts() {
+      if (!supabase) return;
+      const { data } = await supabase
+        .from('bank_accounts')
+        .select('id, bank_name, account_name, account_number, instructions, is_active')
+        .order('created_at', { ascending: false });
+      if (active && Array.isArray(data)) {
+        setBankAccounts(
+          data.map((b) => ({
+            id: String(b.id),
+            bankName: String(b.bank_name),
+            accountName: String(b.account_name),
+            accountNumber: String(b.account_number),
+            instructions: String(b.instructions ?? ''),
+            isActive: Boolean(b.is_active),
+          }))
+        );
+      }
+    }
+    void loadBankAccounts();
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
   const activeZone = resolveZoneForState(selectedState, preferHubPickup);
 
-  const updateInstallmentSettings = async (next: InstallmentSettings) => {
-    setInstallmentSettings(next);
+  const updateInstallmentSettings = async (
+    next: InstallmentSettings
+  ): Promise<{ ok: boolean; error?: string }> => {
     if (isSupabaseConfigured && supabase) {
-      await supabase
+      const { error } = await supabase
         .from('installment_settings')
         .update({
           is_enabled: next.isEnabled,
@@ -144,13 +188,17 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           reminder_offsets_days: next.reminderOffsetsDays,
         })
         .eq('id', 1);
+      if (error) return { ok: false, error: error.message };
     }
+    setInstallmentSettings(next);
+    return { ok: true };
   };
 
-  const updatePlatformSettings = async (next: PlatformSettings) => {
-    setPlatformSettings(next);
+  const updatePlatformSettings = async (
+    next: PlatformSettings
+  ): Promise<{ ok: boolean; error?: string }> => {
     if (isSupabaseConfigured && supabase) {
-      await supabase
+      const { error } = await supabase
         .from('platform_settings')
         .update({
           default_vendor_commission_pct: next.defaultVendorCommissionPct,
@@ -180,24 +228,66 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           show_demo_fill: next.showDemoFill,
           demo_fill_threshold: next.demoFillThreshold,
           auto_approve_vendor_min_score: next.autoApproveVendorMinScore,
+          enable_bank_transfer: next.enableBankTransfer,
+          enable_paystack: next.enablePaystack,
+          enable_flutterwave: next.enableFlutterwave,
+          default_payment_method: next.defaultPaymentMethod,
         })
         .eq('id', 1);
+      if (error) return { ok: false, error: error.message };
     }
+    setPlatformSettings(next);
+    return { ok: true };
   };
 
-  const saveBankAccount = async (acct: Omit<CorporateBankAccount, 'id'> & { id?: string }) => {
+  const saveBankAccount = async (
+    acct: Omit<CorporateBankAccount, 'id'> & { id?: string }
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.rpc('upsert_corporate_bank_account', {
+        p_account_id: acct.id ?? null,
+        p_bank_name: acct.bankName,
+        p_account_name: acct.accountName,
+        p_account_number: acct.accountNumber,
+        p_instructions: acct.instructions,
+        p_is_active: acct.isActive,
+      });
+      if (error) return { ok: false, error: error.message };
+      const savedId = String((data as { id?: string } | null)?.id ?? acct.id ?? `bank-${Date.now()}`);
+      const record: CorporateBankAccount = { ...acct, id: savedId };
+      setBankAccounts((prev) => {
+        const exists = prev.some((b) => b.id === savedId);
+        return exists ? prev.map((b) => (b.id === savedId ? record : b)) : [record, ...prev];
+      });
+      return { ok: true };
+    }
+
     const id = acct.id ?? `bank-${Date.now()}`;
     const record: CorporateBankAccount = { ...acct, id };
     setBankAccounts((prev) => {
       const exists = prev.some((b) => b.id === id);
-      return exists ? prev.map((b) => (b.id === id ? record : b)) : [...prev, record];
+      return exists ? prev.map((b) => (b.id === id ? record : b)) : [record, ...prev];
     });
+    return { ok: true };
   };
 
-  const toggleBankAccount = async (id: string) => {
+  const toggleBankAccount = async (id: string): Promise<{ ok: boolean; error?: string }> => {
+    const target = bankAccounts.find((b) => b.id === id);
+    if (!target) return { ok: false, error: 'Account not found' };
+    const nextActive = !target.isActive;
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.rpc('toggle_corporate_bank_account', {
+        p_account_id: id,
+        p_is_active: nextActive,
+      });
+      if (error) return { ok: false, error: error.message };
+    }
+
     setBankAccounts((prev) =>
-      prev.map((b) => (b.id === id ? { ...b, isActive: !b.isActive } : b))
+      prev.map((b) => (b.id === id ? { ...b, isActive: nextActive } : b))
     );
+    return { ok: true };
   };
 
   const submitPriceChangeRequest = (
