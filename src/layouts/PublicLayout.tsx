@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Search, ShoppingBag } from 'lucide-react';
 import { BrandLogo } from '../components/ui/BrandLogo.tsx';
 import { ThemeSwitcher } from '../components/ui/ThemeSwitcher.tsx';
+import { OfflineBanner } from '../components/ui/OfflineBanner.tsx';
 import { CartDrawer } from '../components/store/CartDrawer.tsx';
 import { useCart } from '../context/CartContext.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
@@ -27,6 +28,7 @@ export const PublicLayout: React.FC = () => {
 
   return (
     <div className="flex min-h-screen flex-col bg-bg text-ink">
+      <OfflineBanner />
       {/* Main Clean Grocery Header */}
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5">

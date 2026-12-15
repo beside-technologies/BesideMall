@@ -18,6 +18,10 @@ import {
 import { useSettings } from '../../context/SettingsContext.tsx';
 import { useCart } from '../../context/CartContext.tsx';
 import { useCatalogRealtimeSync, useProductBySlug } from '../../hooks/useCatalog.ts';
+import { useProductReviews, useSubmitProductReview } from '../../hooks/useGrowth.ts';
+import { useAuth } from '../../context/AuthContext.tsx';
+import { uploadBesideMallFile } from '../../lib/storage.ts';
+import { usePageSeo } from '../../lib/seo.ts';
 
 type PurchaseTab = 'solo' | 'group' | 'lock' | 'gift';
 
@@ -34,6 +38,31 @@ export const ProductDetailPage: React.FC = () => {
     approvedPriceOverrides,
   } = useSettings();
   const { addItem } = useCart();
+  const { user } = useAuth();
+  const { data: liveReviews } = useProductReviews(product?.id);
+  const submitReviewMutation = useSubmitProductReview();
+
+  usePageSeo({
+    title: product ? product.title : 'Foodstuff Listing',
+    description: product?.description,
+    canonicalPath: slug ? `/catalog/${slug}` : '/catalog',
+    jsonLd: product
+      ? {
+          '@type': 'Product',
+          name: product.title,
+          description: product.description,
+          image: product.imageUrl,
+          offers: {
+            '@type': 'Offer',
+            priceCurrency: 'NGN',
+            price: (product.soloPriceKobo / 100).toFixed(2),
+            availability: product.isSoldOut
+              ? 'https://schema.org/OutOfStock'
+              : 'https://schema.org/InStock',
+          },
+        }
+      : null,
+  });
 
   const [variantId, setVariantId] = useState<string>('');
   const [useCustomKg, setUseCustomKg] = useState<boolean>(false);
@@ -67,8 +96,16 @@ export const ProductDetailPage: React.FC = () => {
     setUseCustomKg(false);
     setTab(product.groupPriceKobo !== null ? 'group' : 'solo');
     setAddedBanner(null);
-    setReviews(INITIAL_PRODUCT_REVIEWS.filter((r) => r.productId === product.id));
+    setReviews(
+      product.isDemoSample ? INITIAL_PRODUCT_REVIEWS.filter((r) => r.productId === product.id) : []
+    );
   }, [product?.id]);
+
+  const displayedReviews = useMemo(() => {
+    if (product?.isDemoSample) return reviews;
+    if (liveReviews && liveReviews.length > 0) return liveReviews;
+    return reviews;
+  }, [product?.isDemoSample, liveReviews, reviews]);
 
   const override = product ? approvedPriceOverrides[product.id] : undefined;
   const baseSoloPriceKobo = product
@@ -164,40 +201,74 @@ export const ProductDetailPage: React.FC = () => {
 
   const isCheckoutDisabled = isSample || isSoldOut || isZoneBlocked;
 
-  const handleReviewFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleReviewFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setMediaError(null);
     const files = Array.from(e.target.files ?? []);
     const next: ReviewMediaItem[] = [];
     for (const file of files) {
-      if (file.size > 20 * 1024 * 1024) {
-        setMediaError(`"${file.name}" exceeds the 20 MB limit per media upload.`);
+      if (file.size > 5 * 1024 * 1024) {
+        setMediaError(`"${file.name}" exceeds the 5 MB limit per media upload.`);
         continue;
       }
       const isVideo = file.type.startsWith('video/');
       const isImage = file.type.startsWith('image/');
       if (!isVideo && !isImage) continue;
-      next.push({
-        id: `med-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        type: isVideo ? 'video' : 'image',
-        url: URL.createObjectURL(file),
-        caption: file.name,
-      });
+
+      const uploaded = await uploadBesideMallFile('product-media', 'reviews', file);
+      if (uploaded.ok && (uploaded.previewUrl || uploaded.path)) {
+        next.push({
+          id: `med-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          type: isVideo ? 'video' : 'image',
+          url: uploaded.previewUrl || uploaded.path,
+          caption: file.name,
+        });
+      } else if (uploaded.error) {
+        setMediaError(uploaded.error);
+      }
     }
     setPendingMedia((prev) => [...prev, ...next].slice(0, 4));
   };
 
-  const handleSubmitReview = (e: React.FormEvent) => {
+  const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewBody.trim()) return;
+    setMediaError(null);
+
+    if (!product.isDemoSample && user) {
+      try {
+        await submitReviewMutation.mutateAsync({
+          productId: product.id,
+          rating: reviewRating,
+          title: reviewTitle.trim() || 'Product review',
+          body: reviewBody.trim(),
+          media: pendingMedia,
+        });
+        setReviewerName('');
+        setReviewTitle('');
+        setReviewBody('');
+        setPendingMedia([]);
+        setAddedBanner('Your review has been published.');
+        return;
+      } catch (err) {
+        setMediaError(err instanceof Error ? err.message : 'Unable to submit review.');
+        return;
+      }
+    }
+
+    if (!product.isDemoSample && !user) {
+      setMediaError('Please sign in first to submit a product review.');
+      return;
+    }
+
     const item: ProductReviewItem = {
       id: `rev-${Date.now()}`,
       productId: product.id,
-      reviewerName: reviewerName.trim() || 'Verified Buyer',
+      reviewerName: reviewerName.trim() || 'Sample Shopper',
       rating: reviewRating,
-      title: reviewTitle.trim() || 'Verified purchase review',
+      title: reviewTitle.trim() || 'Sample review',
       body: reviewBody.trim(),
       createdAt: new Date().toISOString().slice(0, 10),
-      isVerifiedPurchase: true,
+      isVerifiedPurchase: false,
       media: pendingMedia,
     };
     setReviews((prev) => [item, ...prev]);
@@ -737,13 +808,13 @@ export const ProductDetailPage: React.FC = () => {
             </p>
 
             <div className="mt-5 space-y-4">
-              {reviews.length === 0 ? (
+              {displayedReviews.length === 0 ? (
                 <div className="rounded-xl border border-line bg-surface p-6 text-xs text-ink-muted">
                   No reviews yet for this foodstuff item. Be the first verified buyer to share
                   photos or a short video!
                 </div>
               ) : (
-                reviews.map((rev) => (
+                displayedReviews.map((rev) => (
                   <article
                     key={rev.id}
                     className="rounded-xl border border-line bg-surface p-4"

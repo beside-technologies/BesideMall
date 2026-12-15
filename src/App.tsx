@@ -22,6 +22,7 @@ import { CreditPage } from './pages/public/CreditPage.tsx';
 import { LegalPage } from './pages/public/LegalPage.tsx';
 import { PortalGuard } from './components/auth/PortalGuard.tsx';
 import { AccountWalletPage } from './pages/app/AccountWalletPage.tsx';
+import { ErrorBoundary } from './components/ui/ErrorBoundary.tsx';
 
 // Lazy-loaded authenticated portals (public shoppers never download vendor/rider/admin bundles)
 const VendorPortalPage = lazy(() =>
@@ -83,7 +84,8 @@ const queryClient = new QueryClient({
 });
 
 export const App: React.FC = () => (
-  <ThemeProvider>
+  <ErrorBoundary>
+    <ThemeProvider>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <SettingsProvider>
@@ -163,4 +165,5 @@ export const App: React.FC = () => (
       </AuthProvider>
     </QueryClientProvider>
   </ThemeProvider>
+  </ErrorBoundary>
 );

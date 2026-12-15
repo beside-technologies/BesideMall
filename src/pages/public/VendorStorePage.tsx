@@ -4,6 +4,7 @@ import { ArrowLeft, Check, Copy, Share2 } from 'lucide-react';
 import { ProductCard } from '../../components/store/ProductCard.tsx';
 import { buildVendorStoreUrl, buildVendorStoreWhatsAppMessage } from '../../lib/shareLinks.ts';
 import { useCatalogRealtimeSync, useVendorStore } from '../../hooks/useCatalog.ts';
+import { usePageSeo } from '../../lib/seo.ts';
 
 export const VendorStorePage: React.FC = () => {
   const { vendorSlug } = useParams<{ vendorSlug: string }>();
@@ -11,6 +12,31 @@ export const VendorStorePage: React.FC = () => {
 
   const { data, isLoading } = useVendorStore(vendorSlug);
   const [copied, setCopied] = useState(false);
+
+  usePageSeo({
+    title: data?.vendor ? `${data.vendor.businessName} — Verified Supplier` : 'Supplier Storefront',
+    description: data?.vendor
+      ? `Shop verified foodstuff from ${data.vendor.businessName} in ${data.vendor.pickupCity}, ${data.vendor.pickupState} on BesideMall.`
+      : undefined,
+    canonicalPath: vendorSlug ? `/store/${vendorSlug}` : '/catalog',
+    jsonLd: data?.vendor
+      ? {
+          '@type': 'LocalBusiness',
+          name: data.vendor.businessName,
+          address: {
+            '@type': 'PostalAddress',
+            addressLocality: data.vendor.pickupCity,
+            addressRegion: data.vendor.pickupState,
+            addressCountry: 'NG',
+          },
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: Number(data.vendor.overallScore).toFixed(2),
+            reviewCount: Math.max(1, data.vendor.ratingCount),
+          },
+        }
+      : null,
+  });
 
   if (isLoading) {
     return (

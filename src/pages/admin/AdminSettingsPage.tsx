@@ -7,8 +7,13 @@ import {
 } from '../../lib/settings.ts';
 import { formatNairaFromKobo } from '../../lib/money.ts';
 import { ALL_NIGERIA_STATES } from '../../lib/catalogData.ts';
+import {
+  useAdminPromoCodes,
+  useAdminTogglePromo,
+  useAdminUpsertPromo,
+} from '../../hooks/useGrowth.ts';
 
-type AdminTab = 'policies' | 'price_reviews' | 'ads';
+type AdminTab = 'policies' | 'promos' | 'price_reviews' | 'ads';
 
 export const AdminSettingsPage: React.FC = () => {
   const {
@@ -27,6 +32,15 @@ export const AdminSettingsPage: React.FC = () => {
   } = useSettings();
 
   const [activeTab, setActiveTab] = useState<AdminTab>('policies');
+  const { data: promoCodes = [] } = useAdminPromoCodes();
+  const upsertPromo = useAdminUpsertPromo();
+  const togglePromo = useAdminTogglePromo();
+  const [promoCode, setPromoCode] = useState('');
+  const [promoDesc, setPromoDesc] = useState('');
+  const [promoType, setPromoType] = useState<'flat_kobo' | 'percent'>('flat_kobo');
+  const [promoValue, setPromoValue] = useState('1000');
+  const [promoMinNaira, setPromoMinNaira] = useState('5000');
+  const [promoMaxUses, setPromoMaxUses] = useState('100');
   const [instDraft, setInstDraft] = useState(installmentSettings);
   const [platDraft, setPlatDraft] = useState(platformSettings);
   const [savedToast, setSavedToast] = useState<string | null>(null);
@@ -158,6 +172,17 @@ export const AdminSettingsPage: React.FC = () => {
           }`}
         >
           Policies &amp; Bank Accounts
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('promos')}
+          className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
+            activeTab === 'promos'
+              ? 'bg-brand text-brand-ink'
+              : 'bg-surface text-ink-muted hover:text-ink'
+          }`}
+        >
+          Promo Codes ({promoCodes.length})
         </button>
         <button
           type="button"
@@ -688,6 +713,150 @@ export const AdminSettingsPage: React.FC = () => {
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'promos' && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!promoCode.trim()) return;
+              try {
+                const rawVal = Number(promoValue);
+                await upsertPromo.mutateAsync({
+                  code: promoCode.trim(),
+                  description: promoDesc.trim() || 'BesideMall promotional discount',
+                  discountType: promoType,
+                  discountValue: promoType === 'flat_kobo' ? Math.round(rawVal * 100) : Math.round(rawVal),
+                  minOrderKobo: Math.round(Number(promoMinNaira || 0) * 100),
+                  maxUses: promoMaxUses.trim() ? Number(promoMaxUses) : null,
+                  perUserLimit: 1,
+                });
+                setSavedToast(`Promo code ${promoCode.trim().toUpperCase()} saved live.`);
+                setPromoCode('');
+                setPromoDesc('');
+              } catch (err) {
+                setSavedToast(err instanceof Error ? err.message : 'Unable to save promo code.');
+              }
+            }}
+            className="space-y-3 rounded-xl border border-line bg-surface p-5 text-xs lg:col-span-5"
+          >
+            <h2 className="text-base font-bold text-ink">Create / Update Promo Code</h2>
+            <input
+              type="text"
+              required
+              value={promoCode}
+              onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+              placeholder="Code (e.g. WELCOME1000)"
+              className="w-full rounded-lg border border-line bg-bg px-3 py-2 font-mono text-ink"
+            />
+            <input
+              type="text"
+              value={promoDesc}
+              onChange={(e) => setPromoDesc(e.target.value)}
+              placeholder="Short description"
+              className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-ink"
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <select
+                value={promoType}
+                onChange={(e) => setPromoType(e.target.value as 'flat_kobo' | 'percent')}
+                className="rounded-lg border border-line bg-bg px-3 py-2 text-ink"
+              >
+                <option value="flat_kobo">Flat Naira Off (₦)</option>
+                <option value="percent">Percent Off (%)</option>
+              </select>
+              <input
+                type="number"
+                required
+                min={1}
+                max={promoType === 'percent' ? 50 : 1000000}
+                value={promoValue}
+                onChange={(e) => setPromoValue(e.target.value)}
+                placeholder={promoType === 'percent' ? '% off (1-50)' : 'Naira off'}
+                className="tabular-naira rounded-lg border border-line bg-bg px-3 py-2 text-ink"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                type="number"
+                min={0}
+                value={promoMinNaira}
+                onChange={(e) => setPromoMinNaira(e.target.value)}
+                placeholder="Min order (₦)"
+                className="tabular-naira rounded-lg border border-line bg-bg px-3 py-2 text-ink"
+              />
+              <input
+                type="number"
+                min={1}
+                value={promoMaxUses}
+                onChange={(e) => setPromoMaxUses(e.target.value)}
+                placeholder="Max total uses"
+                className="tabular-naira rounded-lg border border-line bg-bg px-3 py-2 text-ink"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={upsertPromo.isPending}
+              className="w-full rounded-brand bg-brand px-4 py-2.5 font-semibold text-brand-ink hover:bg-brand-hover disabled:opacity-50"
+            >
+              {upsertPromo.isPending ? 'Saving...' : 'Save Promo Code Live'}
+            </button>
+          </form>
+
+          <div className="rounded-xl border border-line bg-surface p-5 lg:col-span-7">
+            <h2 className="text-base font-bold text-ink">Live Promo Codes</h2>
+            <div className="mt-4 space-y-2.5 text-xs">
+              {promoCodes.length === 0 ? (
+                <p className="text-ink-muted">No promo codes created yet.</p>
+              ) : (
+                promoCodes.map((pc) => (
+                  <div
+                    key={pc.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-bg p-3.5"
+                  >
+                    <div>
+                      <p className="font-mono text-sm font-bold text-brand">{pc.code}</p>
+                      <p className="text-ink-muted">{pc.description}</p>
+                      <p className="mt-0.5 text-[11px] text-ink-muted">
+                        Discount:{' '}
+                        <strong>
+                          {pc.discount_type === 'percent'
+                            ? `${pc.discount_value}%`
+                            : formatNairaFromKobo(pc.discount_value)}
+                        </strong>{' '}
+                        &middot; Min: {formatNairaFromKobo(pc.min_order_kobo)} &middot; Used:{' '}
+                        {pc.uses_count}
+                        {pc.max_uses ? ` / ${pc.max_uses}` : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={togglePromo.isPending}
+                      onClick={async () => {
+                        try {
+                          await togglePromo.mutateAsync({
+                            promoId: pc.id,
+                            isActive: !pc.is_active,
+                          });
+                        } catch (err) {
+                          setSavedToast(err instanceof Error ? err.message : 'Toggle failed.');
+                        }
+                      }}
+                      className={`rounded-lg border px-3 py-1.5 font-semibold ${
+                        pc.is_active
+                          ? 'border-emerald bg-emerald-soft text-emerald'
+                          : 'border-line bg-surface text-ink-muted'
+                      }`}
+                    >
+                      {pc.is_active ? 'Active' : 'Paused'}
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

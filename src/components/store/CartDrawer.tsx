@@ -40,6 +40,11 @@ import {
   useSubmitBankTransferProof,
   type CheckoutSessionResponse,
 } from '../../hooks/useOrders.ts';
+import {
+  useApplyPromoToSession,
+  useValidatePromo,
+  type ValidatedPromoResult,
+} from '../../hooks/useGrowth.ts';
 
 const PAYMENT_METHOD_LABELS: Record<
   PaymentMethodOption,
@@ -85,6 +90,12 @@ export const CartDrawer: React.FC = () => {
 
   const createSession = useCreateCheckoutSession();
   const submitProof = useSubmitBankTransferProof();
+  const validatePromo = useValidatePromo();
+  const applyPromo = useApplyPromoToSession();
+
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<ValidatedPromoResult | null>(null);
+  const [promoMsg, setPromoMsg] = useState<string | null>(null);
 
   const { methods: enabledMethods, defaultMethod } = useMemo(
     () => getEnabledPaymentMethods(platformSettings),
@@ -286,7 +297,27 @@ export const CartDrawer: React.FC = () => {
         recipientPhone: effectiveAddress.phone,
       });
 
-      setActiveSession(session);
+      let finalSession = session;
+      if (appliedPromo) {
+        try {
+          const disc = await applyPromo.mutateAsync({
+            checkoutSessionId: session.checkout_session_id,
+            code: appliedPromo.code,
+          });
+          finalSession = {
+            ...session,
+            total_kobo: disc.new_total_kobo,
+            due_now_kobo: disc.new_due_now_kobo,
+          };
+        } catch {
+          // Order still proceeds cleanly at full verified price if promo just hit cap
+        }
+      }
+
+      setActiveSession(finalSession);
+      setAppliedPromo(null);
+      setPromoInput('');
+      setPromoMsg(null);
       setSenderName(effectiveAddress.fullName);
       clearCart();
     } catch (err) {
@@ -684,6 +715,14 @@ export const CartDrawer: React.FC = () => {
                       : formatNairaFromKobo(displayDeliveryFeeKobo)}
                   </span>
                 </div>
+                {appliedPromo && (
+                  <div className="mt-1.5 flex justify-between text-emerald">
+                    <span>Promo ({appliedPromo.code})</span>
+                    <span className="tabular-naira font-semibold">
+                      &minus;{formatNairaFromKobo(appliedPromo.discount_kobo)}
+                    </span>
+                  </div>
+                )}
                 <div className="mt-2.5 flex justify-between border-t border-line pt-2.5 text-sm">
                   <span className="font-bold text-ink">
                     {hasLockPayItems
@@ -692,11 +731,63 @@ export const CartDrawer: React.FC = () => {
                   </span>
                   <span className="tabular-naira font-bold text-brand">
                     {formatNairaFromKobo(
-                      hasLockPayItems ? lockSummary.depositKobo : displayGrandTotalKobo
+                      Math.max(
+                        100,
+                        (hasLockPayItems ? lockSummary.depositKobo : displayGrandTotalKobo) -
+                          (appliedPromo?.discount_kobo ?? 0)
+                      )
                     )}
                   </span>
                 </div>
               </div>
+
+              {user && (
+                <div className="rounded-xl border border-line bg-surface p-3 text-xs">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={promoInput}
+                      onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                      placeholder="Promo code (e.g. WELCOME1000)"
+                      className="flex-1 rounded-lg border border-line bg-bg px-3 py-1.5 font-mono text-xs text-ink"
+                    />
+                    <button
+                      type="button"
+                      disabled={validatePromo.isPending || !promoInput.trim()}
+                      onClick={async () => {
+                        setPromoMsg(null);
+                        try {
+                          const res = await validatePromo.mutateAsync({
+                            code: promoInput.trim(),
+                            subtotalKobo: displaySubtotalKobo,
+                          });
+                          setAppliedPromo(res);
+                          setPromoMsg(
+                            `Applied ${res.code} (-${formatNairaFromKobo(res.discount_kobo)})`
+                          );
+                        } catch (err) {
+                          setAppliedPromo(null);
+                          setPromoMsg(
+                            err instanceof Error ? err.message : 'Invalid promo code.'
+                          );
+                        }
+                      }}
+                      className="rounded-lg border border-brand bg-brand/5 px-3 py-1.5 font-semibold text-brand hover:bg-brand/10 disabled:opacity-50"
+                    >
+                      Apply
+                    </button>
+                  </div>
+                  {promoMsg && (
+                    <p
+                      className={`mt-1.5 text-[11px] ${
+                        appliedPromo ? 'text-emerald' : 'text-red-600'
+                      }`}
+                    >
+                      {promoMsg}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {!user ? (
                 <div className="space-y-3 rounded-xl border border-line bg-surface p-4 text-xs">

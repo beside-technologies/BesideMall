@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /vendor
+Disallow: /rider
+Disallow: /account
+
+Sitemap: https://besidemall.com/sitemap.xml

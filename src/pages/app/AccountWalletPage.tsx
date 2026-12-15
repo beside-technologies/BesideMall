@@ -2,8 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
+  Gift,
   MapPin,
   Navigation,
   Package,
@@ -35,6 +38,7 @@ import {
   useFetchReorderItems,
   useOrderLiveTracking,
 } from '../../hooks/useAnalytics.ts';
+import { useApplyReferralCode, useMyReferralCode } from '../../hooks/useGrowth.ts';
 
 const TIMELINE_STEPS = [
   { key: 'placed', label: 'Placed' },
@@ -86,6 +90,11 @@ export const AccountWalletPage: React.FC = () => {
 
   const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
   const { data: liveTrack } = useOrderLiveTracking(trackingOrderId);
+  const { data: myReferral } = useMyReferralCode(Boolean(user));
+  const applyReferral = useApplyReferralCode();
+  const [refInput, setRefInput] = useState('');
+  const [refNotice, setRefNotice] = useState<string | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
 
   const [addressForm, setAddressForm] = useState<SavedDeliveryAddress>({
     fullName: '',
@@ -389,6 +398,72 @@ export const AccountWalletPage: React.FC = () => {
               </p>
             )}
           </form>
+
+          {/* Buyer Referral Card */}
+          {user && myReferral && (
+            <div className="space-y-3 rounded-2xl border border-line bg-surface p-5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Gift className="h-4 w-4 text-brand" />
+                  <h2 className="text-sm font-bold text-ink">Refer Friends &amp; Earn</h2>
+                </div>
+                <span className="rounded-full bg-surface-soft px-2.5 py-0.5 text-[11px] font-semibold text-brand">
+                  {myReferral.total_referrals} joined
+                </span>
+              </div>
+              <p className="text-ink-muted">
+                Share your code with family &amp; neighbours. Earn{' '}
+                <strong className="text-ink">
+                  {formatNairaFromKobo(myReferral.reward_kobo)}
+                </strong>{' '}
+                credit when their first verified order delivers.
+              </p>
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-bg px-3 py-2">
+                <span className="font-mono text-sm font-bold text-brand">{myReferral.code}</span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard
+                      .writeText(`https://besidemall.com/join?ref=${myReferral.code}`)
+                      .catch(() => {});
+                    setCopiedRef(true);
+                    setTimeout(() => setCopiedRef(false), 1800);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 font-semibold text-ink hover:border-brand"
+                >
+                  {copiedRef ? <Check className="h-3 w-3 text-emerald" /> : <Copy className="h-3 w-3" />}
+                  {copiedRef ? 'Copied' : 'Copy Link'}
+                </button>
+              </div>
+              <div className="flex gap-2 pt-1">
+                <input
+                  type="text"
+                  value={refInput}
+                  onChange={(e) => setRefInput(e.target.value.toUpperCase())}
+                  placeholder="Have a friend's BM-REF code?"
+                  className="flex-1 rounded-lg border border-line bg-bg px-2.5 py-1.5 font-mono text-xs text-ink"
+                />
+                <button
+                  type="button"
+                  disabled={applyReferral.isPending || !refInput.trim()}
+                  onClick={async () => {
+                    setRefNotice(null);
+                    try {
+                      const res = await applyReferral.mutateAsync(refInput.trim());
+                      setRefNotice(`Referral code ${res.code_used} linked!`);
+                      setRefInput('');
+                    } catch (err) {
+                      setRefNotice(err instanceof Error ? err.message : 'Unable to apply code.');
+                    }
+                  }}
+                  className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-brand-ink hover:bg-brand-hover disabled:opacity-50"
+                >
+                  Redeem
+                </button>
+              </div>
+              {refNotice && <p className="text-[11px] text-ink-muted">{refNotice}</p>}
+            </div>
+          )}
         </div>
 
         {/* Right column: Live Orders & Transfer Proof Submission */}

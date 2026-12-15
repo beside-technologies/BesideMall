@@ -9,6 +9,7 @@ import {
   useCatalogRealtimeSync,
   useTopVendors,
 } from '../../hooks/useCatalog.ts';
+import { usePageSeo } from '../../lib/seo.ts';
 
 const ProductSkeletonCard: React.FC = () => (
   <div className="animate-pulse overflow-hidden rounded-xl border border-line bg-surface">
@@ -24,6 +25,20 @@ const ProductSkeletonCard: React.FC = () => (
 export const HomePage: React.FC = () => {
   const { installmentSettings, platformSettings, adCampaigns, selectedState } = useSettings();
   useCatalogRealtimeSync();
+  usePageSeo({
+    title: 'BesideMall — Fresh Nigerian Foodstuff & Pantry Market',
+    canonicalPath: '/',
+    jsonLd: {
+      '@type': 'WebSite',
+      name: 'BesideMall',
+      url: 'https://besidemall.com',
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: 'https://besidemall.com/catalog?q={search_term_string}',
+        'query-input': 'required name=search_term_string',
+      },
+    },
+  });
 
   const {
     products,
