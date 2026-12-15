@@ -18,6 +18,8 @@ import { Button } from '../ui/Button.tsx';
 interface GroupProductPickerModalProps {
   open: boolean;
   groupName: string;
+  quantityRule?: 'member_choice' | 'equal_fixed';
+  fixedQtyPerMember?: number;
   onClose: () => void;
   onAdd: (payload: {
     productId: string;
@@ -30,9 +32,12 @@ interface GroupProductPickerModalProps {
 export const GroupProductPickerModal: React.FC<GroupProductPickerModalProps> = ({
   open,
   groupName,
+  quantityRule = 'member_choice',
+  fixedQtyPerMember = 1,
   onClose,
   onAdd,
 }) => {
+  const isFixedQty = quantityRule === 'equal_fixed';
   const [search, setSearch] = useState('');
   const [categorySlug, setCategorySlug] = useState('all');
   const [selectedProduct, setSelectedProduct] = useState<CatalogProduct | null>(null);
@@ -64,10 +69,10 @@ export const GroupProductPickerModal: React.FC<GroupProductPickerModalProps> = (
     if (!selectedProduct) return;
     const firstVar = selectedProduct.variants[0];
     setSelectedVariantId(firstVar?.id ?? '');
-    setQty(1);
+    setQty(isFixedQty ? Math.max(1, fixedQtyPerMember) : 1);
     setNote('');
     setErrorMsg(null);
-  }, [selectedProduct]);
+  }, [selectedProduct, isFixedQty, fixedQtyPerMember]);
 
   const activeVariant = useMemo(() => {
     if (!selectedProduct) return null;
@@ -293,33 +298,39 @@ export const GroupProductPickerModal: React.FC<GroupProductPickerModalProps> = (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wide text-ink-muted mb-2">
-                    Quantity
+                    Quantity {isFixedQty ? '(Equal for Everyone)' : ''}
                   </label>
-                  <div className="inline-flex items-center rounded-xl border border-line bg-surface">
-                    <button
-                      type="button"
-                      onClick={() => setQty((q) => Math.max(1, q - 1))}
-                      className="flex h-10 w-10 items-center justify-center text-ink-muted hover:text-ink"
-                      aria-label="Decrease quantity"
-                    >
-                      <Minus className="h-4 w-4" />
-                    </button>
-                    <span className="w-12 text-center font-mono-tabular text-sm font-bold text-ink">
-                      {qty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setQty((q) =>
-                          Math.min(activeVariant?.stockQty ? Math.min(activeVariant.stockQty, 100) : 100, q + 1)
-                        )
-                      }
-                      className="flex h-10 w-10 items-center justify-center text-ink-muted hover:text-ink"
-                      aria-label="Increase quantity"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </button>
-                  </div>
+                  {isFixedQty ? (
+                    <div className="inline-flex h-10 items-center gap-2 rounded-xl border border-brand/30 bg-brand/8 px-3.5 text-xs font-semibold text-brand">
+                      Fixed {fixedQtyPerMember}× per member
+                    </div>
+                  ) : (
+                    <div className="inline-flex items-center rounded-xl border border-line bg-surface">
+                      <button
+                        type="button"
+                        onClick={() => setQty((q) => Math.max(1, q - 1))}
+                        className="flex h-10 w-10 items-center justify-center text-ink-muted hover:text-ink"
+                        aria-label="Decrease quantity"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <span className="w-12 text-center font-mono-tabular text-sm font-bold text-ink">
+                        {qty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQty((q) =>
+                            Math.min(activeVariant?.stockQty ? Math.min(activeVariant.stockQty, 100) : 100, q + 1)
+                          )
+                        }
+                        className="flex h-10 w-10 items-center justify-center text-ink-muted hover:text-ink"
+                        aria-label="Increase quantity"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div>

@@ -11,12 +11,14 @@ import {
   Lock,
   MapPin,
   MessageCircle,
+  Minus,
   Package,
   Plus,
   QrCode,
   RefreshCw,
   Search,
   Send,
+  Settings2,
   Share2,
   ShieldCheck,
   ShoppingBasket,
@@ -39,12 +41,15 @@ import {
   useRemoveBuyingGroupItem,
   useSendBuyingGroupMessage,
   useStartNewGroupRound,
+  useUpdateBuyingGroupRules,
   useUpdateMyGroupDelivery,
   type BuyingGroupBillingMode,
   type BuyingGroupDeliveryMode,
   type BuyingGroupFullDetail,
   type BuyingGroupItem,
   type BuyingGroupMember,
+  type BuyingGroupProductScope,
+  type BuyingGroupQuantityRule,
 } from '../../hooks/useBuyingGroups.ts';
 import { ALL_NIGERIA_STATES } from '../../lib/catalogData.ts';
 import { formatNairaFromKobo as formatNaira, formatWeightFromGrams as formatWeightKg } from '../../lib/money.ts';
@@ -103,6 +108,10 @@ export const BuyingGroupsPage: React.FC = () => {
   const [createDesc, setCreateDesc] = useState('');
   const [createAccent, setCreateAccent] = useState('#0F3D3E');
   const [createBillingMode, setCreateBillingMode] = useState<BuyingGroupBillingMode>('split_pay');
+  const [createProductScope, setCreateProductScope] = useState<BuyingGroupProductScope>('any_catalog');
+  const [createSelectedProductIds, setCreateSelectedProductIds] = useState<string[]>([]);
+  const [createQuantityRule, setCreateQuantityRule] = useState<BuyingGroupQuantityRule>('member_choice');
+  const [createFixedQty, setCreateFixedQty] = useState<number>(1);
   const [createFeaturedId, setCreateFeaturedId] = useState('');
   const [createDropState, setCreateDropState] = useState(
     profile?.default_state || selectedState || 'Lagos'
@@ -110,6 +119,18 @@ export const BuyingGroupsPage: React.FC = () => {
   const [createDropCity, setCreateDropCity] = useState(profile?.default_city || '');
   const [createDropAddress, setCreateDropAddress] = useState(profile?.default_address || '');
   const [createError, setCreateError] = useState<string | null>(null);
+
+  // Host rules modal state
+  const [showRulesModal, setShowRulesModal] = useState(false);
+  const [editScope, setEditScope] = useState<BuyingGroupProductScope>('any_catalog');
+  const [editProductIds, setEditProductIds] = useState<string[]>([]);
+  const [editQtyRule, setEditQtyRule] = useState<BuyingGroupQuantityRule>('member_choice');
+  const [editFixedQty, setEditFixedQty] = useState<number>(1);
+  const [rulesError, setRulesError] = useState<string | null>(null);
+
+  // Curated product card quick-add state (variant & qty per productId)
+  const [curatedVariantByProd, setCuratedVariantByProd] = useState<Record<string, string>>({});
+  const [curatedQtyByProd, setCuratedQtyByProd] = useState<Record<string, number>>({});
 
   // Chat composer
   const [chatText, setChatText] = useState('');
@@ -148,6 +169,7 @@ export const BuyingGroupsPage: React.FC = () => {
   const updateMyDelivery = useUpdateMyGroupDelivery();
   const sendMessage = useSendBuyingGroupMessage();
   const startNewRound = useStartNewGroupRound();
+  const updateGroupRules = useUpdateBuyingGroupRules();
 
   const fullDetail: BuyingGroupFullDetail | null =
     detail && !detail.requires_join ? detail : null;
@@ -297,25 +319,78 @@ export const BuyingGroupsPage: React.FC = () => {
       setCreateError('Give your Buying Group a clear name (e.g. "Lekki Estate Food Club").');
       return;
     }
+    if (createProductScope === 'curated_list' && createSelectedProductIds.length === 0) {
+      setCreateError('Select at least 1 product for a curated group, or switch to Any Foodstuff.');
+      return;
+    }
     try {
       const res = await createGroup.mutateAsync({
         name: createName.trim(),
         description: createDesc.trim() || undefined,
-        featuredProductId: createFeaturedId || null,
+        featuredProductId:
+          createProductScope === 'curated_list'
+            ? createSelectedProductIds[0]
+            : createFeaturedId || null,
         billingMode: createBillingMode,
         sharedDropState: createDropState,
         sharedDropCity: createDropCity.trim() || undefined,
         sharedDropAddress: createDropAddress.trim() || undefined,
         accentHex: createAccent,
+        productScope: createProductScope,
+        allowedProductIds: createProductScope === 'curated_list' ? createSelectedProductIds : [],
+        quantityRule: createQuantityRule,
+        fixedQtyPerMember: createQuantityRule === 'equal_fixed' ? createFixedQty : 1,
       });
       setShowCreateModal(false);
       setCreateName('');
       setCreateDesc('');
       setCreateFeaturedId('');
+      setCreateProductScope('any_catalog');
+      setCreateSelectedProductIds([]);
+      setCreateQuantityRule('member_choice');
+      setCreateFixedQty(1);
       navigate(`/rooms/${res.invite_code}`);
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Could not create buying group.');
     }
+  };
+
+  const openRulesEditor = () => {
+    if (!fullDetail) return;
+    setEditScope(fullDetail.product_scope || 'any_catalog');
+    setEditProductIds(fullDetail.allowed_product_ids || []);
+    setEditQtyRule(fullDetail.quantity_rule || 'member_choice');
+    setEditFixedQty(fullDetail.fixed_qty_per_member || 1);
+    setRulesError(null);
+    setShowRulesModal(true);
+  };
+
+  const handleSaveRules = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fullDetail) return;
+    setRulesError(null);
+    if (editScope === 'curated_list' && editProductIds.length === 0) {
+      setRulesError('Select at least 1 product for a curated group.');
+      return;
+    }
+    try {
+      await updateGroupRules.mutateAsync({
+        groupId: fullDetail.id,
+        productScope: editScope,
+        allowedProductIds: editScope === 'curated_list' ? editProductIds : [],
+        quantityRule: editQtyRule,
+        fixedQtyPerMember: editQtyRule === 'equal_fixed' ? editFixedQty : 1,
+      });
+      setShowRulesModal(false);
+      setRoomActionNotice('Group product & quantity rules updated.');
+      setTimeout(() => setRoomActionNotice(null), 3000);
+    } catch (err) {
+      setRulesError(err instanceof Error ? err.message : 'Could not update group rules.');
+    }
+  };
+
+  const toggleProductSelection = (id: string, list: string[], setter: (next: string[]) => void) => {
+    setter(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
   };
 
   const handleAddFeaturedItem = async () => {
@@ -455,7 +530,7 @@ export const BuyingGroupsPage: React.FC = () => {
           <div className="bg-brand px-6 py-10 sm:px-10 text-brand-ink">
             <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold tracking-wide">
               <MessageCircle className="h-3.5 w-3.5" />
-              WhatsApp-Style Shared Buying Rooms
+              Private Shared Buying Rooms
             </div>
             <h1 className="mt-4 font-display text-2xl sm:text-4xl font-bold tracking-tight">
               Shop Together. Pick What You Want. Deliver Where You Want.
@@ -536,7 +611,7 @@ export const BuyingGroupsPage: React.FC = () => {
             </span>
           </div>
           <p className="text-xs text-ink-muted">
-            WhatsApp-style shared foodstuff rooms — pick any item, chat live, pay your own share, deliver anywhere.
+            Private shared foodstuff rooms with live group chat, custom product &amp; quantity rules, and flexible delivery.
           </p>
         </div>
 
@@ -693,9 +768,9 @@ export const BuyingGroupsPage: React.FC = () => {
                 Your Private Foodstuff Buying Room
               </h2>
               <p className="mt-2 max-w-md text-sm text-ink-muted">
-                Create a group for your household, office, or estate. Share the invite code on
-                WhatsApp so everyone can pick the exact items they want and choose their own
-                delivery address.
+                Create a group for your household, office, or estate. Share your private invite code
+                so members can chat live, add items, and choose either a shared drop hub or delivery
+                to their own address.
               </p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <Button variant="primary" size="lg" onClick={() => setShowCreateModal(true)}>
@@ -804,7 +879,19 @@ export const BuyingGroupsPage: React.FC = () => {
                         <span>
                           {fullDetail.billing_mode === 'host_pays_all'
                             ? 'Host Pays All'
-                            : 'Split Pay (Each member pays own share)'}
+                            : 'Split Pay'}
+                        </span>
+                        <span>·</span>
+                        <span className="font-medium text-ink">
+                          {fullDetail.product_scope === 'curated_list'
+                            ? `${fullDetail.allowed_products?.length ?? fullDetail.allowed_product_ids?.length ?? 1} selected item(s)`
+                            : 'Open catalog'}
+                        </span>
+                        <span>·</span>
+                        <span className="font-medium text-ink">
+                          {fullDetail.quantity_rule === 'equal_fixed'
+                            ? `Equal ${fullDetail.fixed_qty_per_member ?? 1}× / member`
+                            : 'Flexible qty'}
                         </span>
                       </div>
                     </div>
@@ -816,25 +903,36 @@ export const BuyingGroupsPage: React.FC = () => {
                       Invite
                     </Button>
                     {fullDetail.is_host && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        loading={startNewRound.isPending}
-                        onClick={async () => {
-                          if (
-                            !window.confirm(
-                              `Start Round ${fullDetail.round_number + 1}? Current items stay archived in Round ${fullDetail.round_number} and members get a fresh shared basket.`
-                            )
-                          ) {
-                            return;
-                          }
-                          await startNewRound.mutateAsync(fullDetail.id);
-                        }}
-                        title="Start a fresh shopping round for this group"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">New Round</span>
-                      </Button>
+                      <>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={openRulesEditor}
+                          title="Configure allowed products and quantity rules"
+                        >
+                          <Settings2 className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">Rules</span>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          loading={startNewRound.isPending}
+                          onClick={async () => {
+                            if (
+                              !window.confirm(
+                                `Start Round ${fullDetail.round_number + 1}? Current items stay archived in Round ${fullDetail.round_number} and members get a fresh shared basket.`
+                              )
+                            ) {
+                              return;
+                            }
+                            await startNewRound.mutateAsync(fullDetail.id);
+                          }}
+                          title="Start a fresh shopping round for this group"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">New Round</span>
+                        </Button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -924,71 +1022,254 @@ export const BuyingGroupsPage: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Optional Featured / General Item Banner */}
-                    {fullDetail.featured_product && (
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-brand/25 bg-brand/5 p-4">
-                        <div className="flex items-center gap-3 min-w-0">
-                          {fullDetail.featured_product.image_urls?.[0] && (
-                            <img
-                              src={fullDetail.featured_product.image_urls[0]}
-                              alt={fullDetail.featured_product.title}
-                              className="h-14 w-14 shrink-0 rounded-xl object-cover border border-line bg-surface"
-                            />
+                    {/* CURATED PRODUCT SET (when host tied group to 1 or selected products) */}
+                    {fullDetail.product_scope === 'curated_list' &&
+                    (fullDetail.allowed_products?.length ?? 0) > 0 ? (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h3 className="text-xs font-bold uppercase tracking-wider text-brand">
+                              Host’s Selected Products ({fullDetail.allowed_products!.length})
+                            </h3>
+                            <p className="text-xs text-ink-muted">
+                              {fullDetail.quantity_rule === 'equal_fixed'
+                                ? `Equal share rule: every member receives ${fullDetail.fixed_qty_per_member ?? 1}× of each product they claim.`
+                                : 'Choose your pack size and quantity from the items selected for this group.'}
+                            </p>
+                          </div>
+                          {fullDetail.is_host && (
+                            <button
+                              type="button"
+                              onClick={openRulesEditor}
+                              className="text-xs font-semibold text-brand hover:underline"
+                            >
+                              Edit selected items
+                            </button>
                           )}
-                          <div className="min-w-0">
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-brand">
-                              <Sparkles className="h-3 w-3" />
-                              Group’s General / Featured Deal
-                            </span>
-                            <div className="truncate text-sm font-bold text-ink">
-                              {fullDetail.featured_product.title}
-                            </div>
-                            <div className="text-xs text-ink-muted">
-                              <span className="font-mono-tabular font-bold text-brand">
-                                {formatNaira(
-                                  fullDetail.featured_product.group_price_kobo ??
-                                    fullDetail.featured_product.solo_price_kobo
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {fullDetail.allowed_products!.map((prod) => {
+                            const selectedVarId =
+                              curatedVariantByProd[prod.id] || prod.variants[0]?.id || '';
+                            const activeVar =
+                              prod.variants.find((v) => v.id === selectedVarId) || prod.variants[0];
+                            const isEqualFixed = fullDetail.quantity_rule === 'equal_fixed';
+                            const chosenQty = isEqualFixed
+                              ? fullDetail.fixed_qty_per_member ?? 1
+                              : curatedQtyByProd[prod.id] || 1;
+                            const alreadyClaimed =
+                              isEqualFixed &&
+                              fullDetail.items.some(
+                                (it) => it.is_mine && it.product_id === prod.id
+                              );
+                            const unitKobo =
+                              (prod.group_price_kobo ?? prod.solo_price_kobo) +
+                              (activeVar?.price_delta_kobo ?? 0);
+
+                            return (
+                              <div
+                                key={prod.id}
+                                className="flex flex-col justify-between gap-3 rounded-2xl border border-brand/25 bg-surface p-4 shadow-xs"
+                              >
+                                <div className="flex items-start gap-3">
+                                  {prod.image_urls?.[0] && (
+                                    <img
+                                      src={prod.image_urls[0]}
+                                      alt={prod.title}
+                                      className="h-14 w-14 shrink-0 rounded-xl object-cover border border-line bg-surface-soft"
+                                    />
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <div className="truncate text-sm font-bold text-ink">
+                                      {prod.title}
+                                    </div>
+                                    <div className="text-[11px] text-ink-muted">
+                                      {prod.vendor_name} · {prod.unit_label}
+                                    </div>
+                                    <div className="mt-1 font-mono-tabular text-sm font-bold text-brand">
+                                      {formatNaira(unitKobo)}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {prod.variants.length > 1 && (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {prod.variants.map((v) => (
+                                      <button
+                                        key={v.id}
+                                        type="button"
+                                        onClick={() =>
+                                          setCuratedVariantByProd((prev) => ({
+                                            ...prev,
+                                            [prod.id]: v.id,
+                                          }))
+                                        }
+                                        className={`rounded-lg border px-2 py-1 text-[11px] font-medium ${
+                                          v.id === activeVar?.id
+                                            ? 'border-brand bg-brand/10 text-brand'
+                                            : 'border-line text-ink-muted hover:text-ink'
+                                        }`}
+                                      >
+                                        {v.label}
+                                      </button>
+                                    ))}
+                                  </div>
                                 )}
-                              </span>{' '}
-                              · {fullDetail.featured_product.unit_label}
+
+                                <div className="flex items-center justify-between gap-2 pt-1 border-t border-line">
+                                  {isEqualFixed ? (
+                                    <span className="rounded-lg bg-brand/10 px-2.5 py-1 text-[11px] font-semibold text-brand">
+                                      Fixed {chosenQty}×
+                                    </span>
+                                  ) : (
+                                    <div className="inline-flex items-center rounded-lg border border-line bg-surface-soft">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setCuratedQtyByProd((prev) => ({
+                                            ...prev,
+                                            [prod.id]: Math.max(1, (prev[prod.id] || 1) - 1),
+                                          }))
+                                        }
+                                        className="flex h-7 w-7 items-center justify-center text-ink-muted hover:text-ink"
+                                        aria-label="Decrease quantity"
+                                      >
+                                        <Minus className="h-3.5 w-3.5" />
+                                      </button>
+                                      <span className="w-7 text-center font-mono-tabular text-xs font-bold text-ink">
+                                        {chosenQty}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setCuratedQtyByProd((prev) => ({
+                                            ...prev,
+                                            [prod.id]: Math.min(50, (prev[prod.id] || 1) + 1),
+                                          }))
+                                        }
+                                        className="flex h-7 w-7 items-center justify-center text-ink-muted hover:text-ink"
+                                        aria-label="Increase quantity"
+                                      >
+                                        <Plus className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  )}
+
+                                  <Button
+                                    variant={alreadyClaimed ? 'secondary' : 'primary'}
+                                    size="sm"
+                                    disabled={alreadyClaimed || !activeVar || addGroupItem.isPending}
+                                    onClick={async () => {
+                                      if (!activeVar) return;
+                                      setRoomActionNotice(null);
+                                      try {
+                                        await addGroupItem.mutateAsync({
+                                          groupId: fullDetail.id,
+                                          productId: prod.id,
+                                          variantId: activeVar.id,
+                                          qty: chosenQty,
+                                        });
+                                        setRoomActionNotice(
+                                          `Added ${chosenQty}× ${prod.title} to your share.`
+                                        );
+                                        setTimeout(() => setRoomActionNotice(null), 3000);
+                                      } catch (err) {
+                                        setRoomActionNotice(
+                                          err instanceof Error
+                                            ? err.message
+                                            : 'Could not add item.'
+                                        );
+                                      }
+                                    }}
+                                  >
+                                    {alreadyClaimed ? (
+                                      <>
+                                        <Check className="h-3.5 w-3.5" /> Claimed
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Plus className="h-3.5 w-3.5" /> Add {chosenQty}×
+                                      </>
+                                    )}
+                                  </Button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {/* Optional Featured / General Item Banner (Open Catalog mode) */}
+                        {fullDetail.featured_product && (
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-brand/25 bg-brand/5 p-4">
+                            <div className="flex items-center gap-3 min-w-0">
+                              {fullDetail.featured_product.image_urls?.[0] && (
+                                <img
+                                  src={fullDetail.featured_product.image_urls[0]}
+                                  alt={fullDetail.featured_product.title}
+                                  className="h-14 w-14 shrink-0 rounded-xl object-cover border border-line bg-surface"
+                                />
+                              )}
+                              <div className="min-w-0">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-brand">
+                                  <Sparkles className="h-3 w-3" />
+                                  Group’s General / Featured Deal
+                                </span>
+                                <div className="truncate text-sm font-bold text-ink">
+                                  {fullDetail.featured_product.title}
+                                </div>
+                                <div className="text-xs text-ink-muted">
+                                  <span className="font-mono-tabular font-bold text-brand">
+                                    {formatNaira(
+                                      fullDetail.featured_product.group_price_kobo ??
+                                        fullDetail.featured_product.solo_price_kobo
+                                    )}
+                                  </span>{' '}
+                                  · {fullDetail.featured_product.unit_label}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                loading={addGroupItem.isPending}
+                                disabled={!fullDetail.featured_product.default_variant_id}
+                                onClick={handleAddFeaturedItem}
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                Add {fullDetail.quantity_rule === 'equal_fixed' ? `${fullDetail.fixed_qty_per_member ?? 1}×` : '1×'} Deal
+                              </Button>
                             </div>
                           </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        )}
+
+                        {/* Action Bar: Pick ANY Foodstuff */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-dashed border-line-strong bg-surface-soft/60 px-4 py-3.5">
+                          <div>
+                            <p className="text-sm font-bold text-ink">
+                              Add any foodstuff you want to Round {fullDetail.round_number}
+                            </p>
+                            <p className="text-xs text-ink-muted">
+                              {fullDetail.quantity_rule === 'equal_fixed'
+                                ? `Equal quantity rule active: ${fullDetail.fixed_qty_per_member ?? 1}× per product per member.`
+                                : 'Pick rice, palm oil, honey beans, garri, proteins, or hampers in any quantity.'}
+                            </p>
+                          </div>
                           <Button
-                            variant="primary"
-                            size="sm"
-                            loading={addGroupItem.isPending}
-                            disabled={!fullDetail.featured_product.default_variant_id}
-                            onClick={handleAddFeaturedItem}
+                            variant="accent"
+                            size="md"
+                            onClick={() => setShowProductPicker(true)}
+                            className="shrink-0"
                           >
-                            <Plus className="h-3.5 w-3.5" />
-                            Add 1× Deal
+                            <Plus className="h-4 w-4" />
+                            Pick Any Foodstuff
                           </Button>
                         </div>
-                      </div>
+                      </>
                     )}
-
-                    {/* Action Bar: Pick ANY Foodstuff */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-dashed border-line-strong bg-surface-soft/60 px-4 py-3.5">
-                      <div>
-                        <p className="text-sm font-bold text-ink">
-                          Add any foodstuff you want to Round {fullDetail.round_number}
-                        </p>
-                        <p className="text-xs text-ink-muted">
-                          Not limited to one item — pick rice, palm oil, honey beans, garri, proteins, or hampers.
-                        </p>
-                      </div>
-                      <Button
-                        variant="accent"
-                        size="md"
-                        onClick={() => setShowProductPicker(true)}
-                        className="shrink-0"
-                      >
-                        <Plus className="h-4 w-4" />
-                        Pick Any Foodstuff
-                      </Button>
-                    </div>
 
                     {/* Grouped Basket by Member */}
                     {basketByMember.length === 0 ? (
@@ -1470,7 +1751,7 @@ export const BuyingGroupsPage: React.FC = () => {
                 <h2 className="font-display text-lg font-bold text-ink">Create a Buying Group</h2>
                 <p className="text-xs text-ink-muted">
                   Generates a private <span className="font-mono-tabular font-semibold">BM-GRP</span>{' '}
-                  invite code you can share on WhatsApp.
+                  invite code with live chat, shared basket &amp; flexible delivery.
                 </p>
               </div>
               <button
@@ -1533,26 +1814,170 @@ export const BuyingGroupsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Optional Featured / General Item */}
-              <div>
-                <label className="block text-xs font-semibold text-ink-muted mb-1">
-                  Pin a General / Featured Item (Optional)
+              {/* Product Scope Rule */}
+              <div className="space-y-2.5">
+                <label className="block text-xs font-semibold text-ink-muted">
+                  Which products can members add?
                 </label>
-                <select
-                  value={createFeaturedId}
-                  onChange={(e) => setCreateFeaturedId(e.target.value)}
-                  className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
-                >
-                  <option value="">No fixed item — let everyone pick freely</option>
-                  {liveCatalog.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.title} ({formatNaira(p.groupPriceKobo ?? p.soloPriceKobo)})
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1 text-[11px] text-ink-subtle">
-                  Even if you pin a general item, members can still pick any other foodstuff they prefer.
-                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setCreateProductScope('any_catalog')}
+                    className={`rounded-xl border p-3 text-left transition-all ${
+                      createProductScope === 'any_catalog'
+                        ? 'border-brand bg-brand/8 ring-1 ring-brand'
+                        : 'border-line bg-surface'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-ink">Any Catalog Foodstuff</div>
+                    <div className="text-[11px] text-ink-muted mt-0.5">
+                      Members can add any item they want (optional featured item).
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreateProductScope('curated_list')}
+                    className={`rounded-xl border p-3 text-left transition-all ${
+                      createProductScope === 'curated_list'
+                        ? 'border-brand bg-brand/8 ring-1 ring-brand'
+                        : 'border-line bg-surface'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-ink">Single or Selected Products</div>
+                    <div className="text-[11px] text-ink-muted mt-0.5">
+                      Tie this group to 1 product or a specific set you pick below.
+                    </div>
+                  </button>
+                </div>
+
+                {createProductScope === 'curated_list' ? (
+                  <div className="rounded-xl border border-line bg-surface-soft/50 p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-ink-muted">
+                      <span>Select 1 or more products for this group:</span>
+                      <span className="text-brand">{createSelectedProductIds.length} selected</span>
+                    </div>
+                    <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                      {liveCatalog.length === 0 ? (
+                        <p className="text-xs text-ink-subtle py-2">No live catalog products yet.</p>
+                      ) : (
+                        liveCatalog.map((p) => {
+                          const checked = createSelectedProductIds.includes(p.id);
+                          return (
+                            <label
+                              key={p.id}
+                              className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs cursor-pointer transition-colors ${
+                                checked
+                                  ? 'border-brand bg-brand/8 text-ink font-semibold'
+                                  : 'border-line bg-surface text-ink-muted hover:text-ink'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    toggleProductSelection(
+                                      p.id,
+                                      createSelectedProductIds,
+                                      setCreateSelectedProductIds
+                                    )
+                                  }
+                                  className="h-3.5 w-3.5 accent-brand"
+                                />
+                                <span className="truncate">{p.title}</span>
+                              </span>
+                              <span className="shrink-0 font-mono-tabular text-[11px] font-bold text-brand">
+                                {formatNaira(p.groupPriceKobo ?? p.soloPriceKobo)}
+                              </span>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                      Optional Featured / General Deal
+                    </label>
+                    <select
+                      value={createFeaturedId}
+                      onChange={(e) => setCreateFeaturedId(e.target.value)}
+                      className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
+                    >
+                      <option value="">No fixed item — let everyone pick freely</option>
+                      {liveCatalog.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title} ({formatNaira(p.groupPriceKobo ?? p.soloPriceKobo)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {/* Quantity Rule */}
+              <div className="space-y-2.5">
+                <label className="block text-xs font-semibold text-ink-muted">
+                  Quantity rule per product
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setCreateQuantityRule('member_choice')}
+                    className={`rounded-xl border p-3 text-left transition-all ${
+                      createQuantityRule === 'member_choice'
+                        ? 'border-brand bg-brand/8 ring-1 ring-brand'
+                        : 'border-line bg-surface'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-ink">Members Choose Quantity</div>
+                    <div className="text-[11px] text-ink-muted mt-0.5">
+                      Each member picks how many units/packs they want.
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreateQuantityRule('equal_fixed')}
+                    className={`rounded-xl border p-3 text-left transition-all ${
+                      createQuantityRule === 'equal_fixed'
+                        ? 'border-brand bg-brand/8 ring-1 ring-brand'
+                        : 'border-line bg-surface'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-ink">Equal Quantity for Everyone</div>
+                    <div className="text-[11px] text-ink-muted mt-0.5">
+                      Every member gets the exact same quantity per product.
+                    </div>
+                  </button>
+                </div>
+
+                {createQuantityRule === 'equal_fixed' && (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-brand/25 bg-brand/5 px-3.5 py-2.5">
+                    <span className="text-xs font-semibold text-ink">
+                      Fixed quantity per member:
+                    </span>
+                    <div className="inline-flex items-center rounded-lg border border-line bg-surface">
+                      <button
+                        type="button"
+                        onClick={() => setCreateFixedQty((q) => Math.max(1, q - 1))}
+                        className="flex h-8 w-8 items-center justify-center text-ink-muted hover:text-ink"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="w-10 text-center font-mono-tabular text-xs font-bold text-ink">
+                        {createFixedQty}×
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCreateFixedQty((q) => Math.min(50, q + 1))}
+                        className="flex h-8 w-8 items-center justify-center text-ink-muted hover:text-ink"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Billing Mode */}
@@ -1726,11 +2151,192 @@ export const BuyingGroupsPage: React.FC = () => {
         </div>
       )}
 
+      {/* HOST RULES EDITOR MODAL */}
+      {showRulesModal && fullDetail && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[2px] p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit buying group rules"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowRulesModal(false);
+          }}
+        >
+          <form
+            onSubmit={handleSaveRules}
+            className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-line bg-surface shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-line px-5 py-4">
+              <div>
+                <h2 className="font-display text-base font-bold text-ink">
+                  Group Product &amp; Quantity Rules
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  Control what members can add and whether everyone gets equal quantities.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRulesModal(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-line text-ink-muted hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-ink-muted">Product Scope</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setEditScope('any_catalog')}
+                    className={`rounded-xl border p-3 text-left ${
+                      editScope === 'any_catalog'
+                        ? 'border-brand bg-brand/8 ring-1 ring-brand'
+                        : 'border-line bg-surface'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-ink">Any Catalog Item</div>
+                    <div className="text-[11px] text-ink-muted mt-0.5">Open to all foodstuff</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditScope('curated_list')}
+                    className={`rounded-xl border p-3 text-left ${
+                      editScope === 'curated_list'
+                        ? 'border-brand bg-brand/8 ring-1 ring-brand'
+                        : 'border-line bg-surface'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-ink">Selected Products</div>
+                    <div className="text-[11px] text-ink-muted mt-0.5">1 or more host picks</div>
+                  </button>
+                </div>
+
+                {editScope === 'curated_list' && (
+                  <div className="rounded-xl border border-line bg-surface-soft/50 p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-ink-muted">
+                      <span>Pick allowed products:</span>
+                      <span className="text-brand">{editProductIds.length} selected</span>
+                    </div>
+                    <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                      {liveCatalog.map((p) => {
+                        const checked = editProductIds.includes(p.id);
+                        return (
+                          <label
+                            key={p.id}
+                            className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs cursor-pointer ${
+                              checked
+                                ? 'border-brand bg-brand/8 text-ink font-semibold'
+                                : 'border-line bg-surface text-ink-muted'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  toggleProductSelection(p.id, editProductIds, setEditProductIds)
+                                }
+                                className="h-3.5 w-3.5 accent-brand"
+                              />
+                              <span className="truncate">{p.title}</span>
+                            </span>
+                            <span className="shrink-0 font-mono-tabular text-[11px] font-bold text-brand">
+                              {formatNaira(p.groupPriceKobo ?? p.soloPriceKobo)}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-ink-muted">Quantity Rule</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setEditQtyRule('member_choice')}
+                    className={`rounded-xl border p-3 text-left ${
+                      editQtyRule === 'member_choice'
+                        ? 'border-brand bg-brand/8 ring-1 ring-brand'
+                        : 'border-line bg-surface'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-ink">Members Choose Qty</div>
+                    <div className="text-[11px] text-ink-muted mt-0.5">Flexible per person</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditQtyRule('equal_fixed')}
+                    className={`rounded-xl border p-3 text-left ${
+                      editQtyRule === 'equal_fixed'
+                        ? 'border-brand bg-brand/8 ring-1 ring-brand'
+                        : 'border-line bg-surface'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-ink">Equal Quantity</div>
+                    <div className="text-[11px] text-ink-muted mt-0.5">Same qty for everyone</div>
+                  </button>
+                </div>
+
+                {editQtyRule === 'equal_fixed' && (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-brand/25 bg-brand/5 px-3.5 py-2.5">
+                    <span className="text-xs font-semibold text-ink">
+                      Fixed quantity per member:
+                    </span>
+                    <div className="inline-flex items-center rounded-lg border border-line bg-surface">
+                      <button
+                        type="button"
+                        onClick={() => setEditFixedQty((q) => Math.max(1, q - 1))}
+                        className="flex h-8 w-8 items-center justify-center text-ink-muted hover:text-ink"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="w-10 text-center font-mono-tabular text-xs font-bold text-ink">
+                        {editFixedQty}×
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setEditFixedQty((q) => Math.min(50, q + 1))}
+                        className="flex h-8 w-8 items-center justify-center text-ink-muted hover:text-ink"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {rulesError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                  {rulesError}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3.5">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setShowRulesModal(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" size="md" loading={updateGroupRules.isPending}>
+                Save Rules
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* PICK ANY FOODSTUFF MODAL */}
       {fullDetail && (
         <GroupProductPickerModal
           open={showProductPicker}
           groupName={fullDetail.name}
+          quantityRule={fullDetail.quantity_rule}
+          fixedQtyPerMember={fullDetail.fixed_qty_per_member}
           onClose={() => setShowProductPicker(false)}
           onAdd={async (payload) => {
             await addGroupItem.mutateAsync({

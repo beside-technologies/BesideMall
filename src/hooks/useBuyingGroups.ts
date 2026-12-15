@@ -4,6 +4,28 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase.ts';
 
 export type BuyingGroupBillingMode = 'split_pay' | 'host_pays_all';
 export type BuyingGroupDeliveryMode = 'shared_drop' | 'own_address';
+export type BuyingGroupProductScope = 'any_catalog' | 'curated_list';
+export type BuyingGroupQuantityRule = 'member_choice' | 'equal_fixed';
+
+export interface BuyingGroupAllowedProductVariant {
+  id: string;
+  label: string;
+  price_delta_kobo: number;
+  weight_grams: number;
+  stock_qty: number;
+}
+
+export interface BuyingGroupAllowedProduct {
+  id: string;
+  slug: string;
+  title: string;
+  unit_label: string;
+  solo_price_kobo: number;
+  group_price_kobo: number | null;
+  image_urls: string[] | null;
+  vendor_name: string;
+  variants: BuyingGroupAllowedProductVariant[];
+}
 
 export interface BuyingGroupSummary {
   id: string;
@@ -103,6 +125,11 @@ export interface BuyingGroupFullDetail {
   round_number: number;
   status: 'open' | 'locked' | 'completed' | 'archived';
   is_host: boolean;
+  product_scope?: BuyingGroupProductScope;
+  allowed_product_ids?: string[];
+  allowed_products?: BuyingGroupAllowedProduct[];
+  quantity_rule?: BuyingGroupQuantityRule;
+  fixed_qty_per_member?: number;
   featured_product: BuyingGroupFeaturedProduct | null;
   members: BuyingGroupMember[];
   items: BuyingGroupItem[];
@@ -195,6 +222,10 @@ export function useCreateBuyingGroup() {
       sharedDropCity?: string;
       sharedDropAddress?: string;
       accentHex: string;
+      productScope?: BuyingGroupProductScope;
+      allowedProductIds?: string[];
+      quantityRule?: BuyingGroupQuantityRule;
+      fixedQtyPerMember?: number;
     }) => {
       if (!supabase) throw new Error('Supabase not configured');
       const { data, error } = await supabase.rpc('create_buying_group', {
@@ -206,6 +237,10 @@ export function useCreateBuyingGroup() {
         p_shared_drop_city: input.sharedDropCity || null,
         p_shared_drop_address: input.sharedDropAddress || null,
         p_accent_hex: input.accentHex,
+        p_product_scope: input.productScope || 'any_catalog',
+        p_allowed_product_ids: input.allowedProductIds?.length ? input.allowedProductIds : null,
+        p_quantity_rule: input.quantityRule || 'member_choice',
+        p_fixed_qty_per_member: input.fixedQtyPerMember ?? 1,
       });
       if (error) throw new Error(error.message);
       return data as { ok: boolean; group_id: string; invite_code: string; name: string };
@@ -339,6 +374,39 @@ export function useStartNewGroupRound() {
       });
       if (error) throw new Error(error.message);
       return data as { ok: boolean; round_number: number };
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['buying-groups'] });
+    },
+  });
+}
+
+export function useUpdateBuyingGroupRules() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      groupId: string;
+      productScope: BuyingGroupProductScope;
+      allowedProductIds?: string[];
+      quantityRule: BuyingGroupQuantityRule;
+      fixedQtyPerMember?: number;
+    }) => {
+      if (!supabase) throw new Error('Supabase not configured');
+      const { data, error } = await supabase.rpc('update_buying_group_rules', {
+        p_group_id: input.groupId,
+        p_product_scope: input.productScope,
+        p_allowed_product_ids: input.allowedProductIds?.length ? input.allowedProductIds : null,
+        p_quantity_rule: input.quantityRule,
+        p_fixed_qty_per_member: input.fixedQtyPerMember ?? 1,
+      });
+      if (error) throw new Error(error.message);
+      return data as {
+        ok: boolean;
+        product_scope: BuyingGroupProductScope;
+        allowed_product_ids: string[];
+        quantity_rule: BuyingGroupQuantityRule;
+        fixed_qty_per_member: number;
+      };
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['buying-groups'] });

@@ -9,7 +9,7 @@ CREATE EXTENSION IF NOT EXISTS pgtap;
 
 BEGIN;
 
-SELECT plan(10);
+SELECT plan(14);
 
 DO $$
 DECLARE
@@ -154,6 +154,42 @@ SELECT is(
   (public.start_new_buying_group_round(current_setting('pgtap.p7_gid')::UUID) ->> 'round_number')::INT,
   2,
   'P7-10: Host starts Round 2 cleanly on reusable Buying Group'
+);
+
+-- 5. Host switches group to Curated Product List (Rice only) + Equal Quantity (2x per member)
+SELECT is(
+  (public.update_buying_group_rules(
+    current_setting('pgtap.p7_gid')::UUID,
+    'curated_list',
+    ARRAY[current_setting('pgtap.p7_p1')::UUID],
+    'equal_fixed',
+    2
+  ) ->> 'quantity_rule'),
+  'equal_fixed',
+  'P7-11: Host locks group to curated product list with equal fixed quantity (2x)'
+);
+
+-- Curated product enforcement: Palm Oil (not in allowed_product_ids) must be rejected
+SELECT throws_ok(
+  format($$ SELECT public.add_buying_group_item('%s'::UUID, '%s'::UUID, '%s'::UUID, 1, NULL) $$,
+    current_setting('pgtap.p7_gid'), current_setting('pgtap.p7_p2'), current_setting('pgtap.p7_v2')),
+  NULL,
+  'P7-12: Curated product group rejects items outside host selected list'
+);
+
+-- Equal quantity enforcement: requesting qty=5 is coerced to fixed_qty_per_member=2
+SELECT is(
+  (public.add_buying_group_item(current_setting('pgtap.p7_gid')::UUID, current_setting('pgtap.p7_p1')::UUID, current_setting('pgtap.p7_v1')::UUID, 5, NULL) ->> 'qty')::INT,
+  2,
+  'P7-13: Equal quantity rule enforces fixed_qty_per_member (2x) regardless of requested qty'
+);
+
+-- Equal quantity enforcement: adding same product a second time in the same round is blocked
+SELECT throws_ok(
+  format($$ SELECT public.add_buying_group_item('%s'::UUID, '%s'::UUID, '%s'::UUID, 2, NULL) $$,
+    current_setting('pgtap.p7_gid'), current_setting('pgtap.p7_p1'), current_setting('pgtap.p7_v1')),
+  NULL,
+  'P7-14: Equal quantity rule prevents duplicate addition of same product in same round'
 );
 
 RESET ROLE;

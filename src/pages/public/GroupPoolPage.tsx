@@ -481,7 +481,7 @@ export const GroupPoolPage: React.FC = () => {
         </Button>
       </div>
 
-      {/* WhatsApp-Style Buying Rooms Banner */}
+      {/* Private Buying Rooms Banner */}
       <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-brand/25 bg-brand/5 p-5">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-brand-ink">
@@ -490,15 +490,16 @@ export const GroupPoolPage: React.FC = () => {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-bold text-ink">
-                Want a private WhatsApp-style Buying Group where members pick ANY foodstuff?
+                Want a private Buying Group with live chat &amp; custom rules?
               </h2>
               <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-bold uppercase text-brand">
                 New
               </span>
             </div>
             <p className="mt-0.5 text-xs text-ink-muted">
-              Create an invite-code room, chat live, let everyone add their own items, and dispatch
-              to either a shared hub or each member’s own doorstep.
+              Create an invite-code room, chat live, let everyone pick any foodstuff (or tie the
+              group to your chosen products &amp; equal quantities), and dispatch to one hub or each
+              member’s own doorstep.
             </p>
           </div>
         </div>
