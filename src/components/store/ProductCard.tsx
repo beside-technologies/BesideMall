@@ -71,7 +71,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   };
 
   const topTag = isSample
-    ? { label: 'Sample', tone: 'bg-amber-100 text-amber-900 border border-amber-300' }
+    ? { label: 'Preview', tone: 'bg-surface/95 text-ink-muted border border-line' }
     : isSoldOut
       ? { label: 'Sold Out', tone: 'bg-red-100 text-red-900 border border-red-200' }
       : isZoneBlocked
@@ -81,7 +81,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           : null;
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-line bg-surface transition hover:border-line-strong">
+    <article className="group flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-card transition hover:border-line-strong hover:shadow-soft">
       <Link
         to={`/catalog/${product.slug}`}
         className="relative block aspect-[4/3] overflow-hidden bg-surface-soft"
@@ -152,10 +152,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           <div className="shrink-0">
             {isSample ? (
               <span
-                title="Sample showcase listing — checkout disabled"
-                className="inline-flex h-9 items-center rounded-brand border border-amber-300 bg-amber-50 px-3 text-[11px] font-semibold text-amber-900"
+                title="Catalog preview listing — live vendor stock opening soon"
+                className="inline-flex h-9 items-center rounded-brand border border-line bg-surface-soft px-3 text-[11px] font-medium text-ink-muted"
               >
-                Sample
+                Preview
               </span>
             ) : isSoldOut ? (
               <button

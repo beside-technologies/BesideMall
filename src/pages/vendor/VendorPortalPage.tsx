@@ -14,10 +14,12 @@ import {
   EyeOff,
   ImagePlus,
   Package,
+  Palette,
   Plus,
   Share2,
   Trash2,
 } from 'lucide-react';
+import { VendorStorefrontEditor } from '../../components/vendor/VendorStorefrontEditor.tsx';
 import {
   Bar,
   BarChart,
@@ -61,7 +63,7 @@ import {
   type DateRangePreset,
 } from '../../hooks/useAnalytics.ts';
 
-type VendorTab = 'catalog' | 'orders' | 'analytics' | 'form';
+type VendorTab = 'catalog' | 'orders' | 'analytics' | 'storefront' | 'form';
 
 interface VariantDraft {
   id?: string;
@@ -488,6 +490,17 @@ export const VendorPortalPage: React.FC = () => {
             }`}
           >
             <BarChart3 className="h-3.5 w-3.5" /> Sales Analytics
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('storefront')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+              activeTab === 'storefront'
+                ? 'bg-brand text-brand-ink'
+                : 'bg-surface text-ink-muted hover:text-ink'
+            }`}
+          >
+            <Palette className="h-3.5 w-3.5" /> Storefront &amp; Share
           </button>
           <button
             type="button"
@@ -1070,6 +1083,8 @@ export const VendorPortalPage: React.FC = () => {
       )}
 
       {/* TAB 4: ADD / EDIT PRODUCT FORM */}
+      {activeTab === 'storefront' && <VendorStorefrontEditor vendor={vendor} />}
+
       {activeTab === 'form' && (
         <form
           onSubmit={handleSubmitProduct}

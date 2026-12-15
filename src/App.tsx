@@ -9,6 +9,7 @@ import { OperationsProvider } from './context/OperationsContext.tsx';
 import { AdminCrmProvider } from './context/AdminCrmContext.tsx';
 import { CreditProvider } from './context/CreditContext.tsx';
 import { PublicLayout } from './layouts/PublicLayout.tsx';
+import { AppLayout } from './layouts/AppLayout.tsx';
 import { HomePage } from './pages/public/HomePage.tsx';
 import { CatalogPage } from './pages/public/CatalogPage.tsx';
 import { ProductDetailPage } from './pages/public/ProductDetailPage.tsx';
@@ -86,52 +87,61 @@ const queryClient = new QueryClient({
 export const App: React.FC = () => (
   <ErrorBoundary>
     <ThemeProvider>
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <SettingsProvider>
-          <OperationsProvider>
-            <AdminCrmProvider>
-              <CreditProvider>
-                <CartProvider>
-                  <BrowserRouter>
-                    <Routes>
-                      <Route element={<PublicLayout />}>
-                        <Route path="/" element={<HomePage />} />
-                        <Route path="/catalog" element={<CatalogPage />} />
-                        <Route path="/catalog/:slug" element={<ProductDetailPage />} />
-                        <Route path="/group" element={<GroupPoolPage />} />
-                        <Route path="/group/:poolCode" element={<GroupPoolPage />} />
-                        <Route path="/gift/:giftCode" element={<GiftClaimPage />} />
-                        <Route path="/pay-for-me/:code" element={<PayForMePage />} />
-                        <Route path="/store/:vendorSlug" element={<VendorStorePage />} />
-                        <Route path="/join" element={<OnboardingPage />} />
-                        <Route path="/finance" element={<CreditPage />} />
-                        <Route path="/credit" element={<Navigate to="/finance" replace />} />
-                        <Route path="/legal" element={<Navigate to="/legal/privacy" replace />} />
-                        <Route path="/legal/:docType" element={<LegalPage />} />
-                        <Route path="/sell" element={<Navigate to="/join?role=trader" replace />} />
-                        <Route path="/auth" element={<AuthPage />} />
-                        <Route path="/account" element={<AccountWalletPage />} />
-                        <Route
-                          path="/vendor"
-                          element={
-                            <PortalGuard requiredPortal="vendor">
-                              <Suspense fallback={<PortalLoader />}>
-                                <VendorPortalPage />
-                              </Suspense>
-                            </PortalGuard>
-                          }
-                        />
-                        <Route
-                          path="/rider"
-                          element={
-                            <PortalGuard requiredPortal="rider">
-                              <Suspense fallback={<PortalLoader />}>
-                                <RiderPortalPage />
-                              </Suspense>
-                            </PortalGuard>
-                          }
-                        />
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <SettingsProvider>
+            <OperationsProvider>
+              <AdminCrmProvider>
+                <CreditProvider>
+                  <CartProvider>
+                    <BrowserRouter>
+                      <Routes>
+                        {/* 1. Public Storefront & Unified Auth/Onboarding */}
+                        <Route element={<PublicLayout />}>
+                          <Route path="/" element={<HomePage />} />
+                          <Route path="/catalog" element={<CatalogPage />} />
+                          <Route path="/catalog/:slug" element={<ProductDetailPage />} />
+                          <Route path="/group" element={<GroupPoolPage />} />
+                          <Route path="/group/:poolCode" element={<GroupPoolPage />} />
+                          <Route path="/gift/:giftCode" element={<GiftClaimPage />} />
+                          <Route path="/pay-for-me/:code" element={<PayForMePage />} />
+                          <Route path="/store/:vendorSlug" element={<VendorStorePage />} />
+                          <Route path="/auth" element={<AuthPage />} />
+                          <Route path="/onboarding" element={<OnboardingPage />} />
+                          <Route path="/join" element={<OnboardingPage />} />
+                          <Route path="/finance" element={<CreditPage />} />
+                          <Route path="/credit" element={<Navigate to="/finance" replace />} />
+                          <Route path="/legal" element={<Navigate to="/legal/privacy" replace />} />
+                          <Route path="/legal/:docType" element={<LegalPage />} />
+                          <Route path="/sell" element={<Navigate to="/onboarding?role=trader" replace />} />
+                          <Route
+                            path="/vendor"
+                            element={
+                              <PortalGuard requiredPortal="vendor">
+                                <Suspense fallback={<PortalLoader />}>
+                                  <VendorPortalPage />
+                                </Suspense>
+                              </PortalGuard>
+                            }
+                          />
+                          <Route
+                            path="/rider"
+                            element={
+                              <PortalGuard requiredPortal="rider">
+                                <Suspense fallback={<PortalLoader />}>
+                                  <RiderPortalPage />
+                                </Suspense>
+                              </PortalGuard>
+                            }
+                          />
+                        </Route>
+
+                        {/* 2. Dedicated Full-Height Buyer Account Workspace */}
+                        <Route path="/account" element={<AppLayout />}>
+                          <Route index element={<AccountWalletPage />} />
+                        </Route>
+
+                        {/* 3. Dedicated Full-Height Admin Console Workspace */}
                         <Route
                           path="/admin"
                           element={
@@ -147,23 +157,23 @@ export const App: React.FC = () => (
                           <Route path="crm" element={<AdminCrmPage />} />
                           <Route path="messages" element={<AdminMessagesPage />} />
                           <Route path="marketing" element={<AdminMarketingPage />} />
-                          <Route path="payments" element={<AdminPaymentsPage />} />
                           <Route path="credit" element={<AdminCreditPage />} />
+                          <Route path="payments" element={<AdminPaymentsPage />} />
                           <Route path="logistics" element={<AdminLogisticsPage />} />
                           <Route path="settings" element={<AdminSettingsPage />} />
                           <Route path="security" element={<AdminSecurityPage />} />
                         </Route>
+
                         <Route path="*" element={<Navigate to="/" replace />} />
-                      </Route>
-                    </Routes>
-                  </BrowserRouter>
-                </CartProvider>
-              </CreditProvider>
-            </AdminCrmProvider>
-          </OperationsProvider>
-        </SettingsProvider>
-      </AuthProvider>
-    </QueryClientProvider>
-  </ThemeProvider>
+                      </Routes>
+                    </BrowserRouter>
+                  </CartProvider>
+                </CreditProvider>
+              </AdminCrmProvider>
+            </OperationsProvider>
+          </SettingsProvider>
+        </AuthProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   </ErrorBoundary>
 );

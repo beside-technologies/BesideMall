@@ -1,34 +1,71 @@
-import React from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   CreditCard,
   Landmark,
+  Lock,
+  LogOut,
   Mail,
+  Menu,
   MessageSquare,
   PackageCheck,
   Settings,
   ShieldCheck,
+  Store,
   Truck,
+  User,
   Users,
+  X,
 } from 'lucide-react';
+import { BrandLogo } from '../components/ui/BrandLogo.tsx';
+import { Button } from '../components/ui/Button.tsx';
+import { ThemeSwitcher } from '../components/ui/ThemeSwitcher.tsx';
+import { OfflineBanner } from '../components/ui/OfflineBanner.tsx';
+import { useAuth } from '../context/AuthContext.tsx';
 import { useAdminCrm } from '../context/AdminCrmContext.tsx';
 import { useCredit } from '../context/CreditContext.tsx';
 import { useOperations } from '../context/OperationsContext.tsx';
 import { useSettings } from '../context/SettingsContext.tsx';
 
+const ADMIN_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+
 const navItemClass = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
+  `flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
     isActive
-      ? 'bg-brand text-white shadow-soft'
-      : 'text-ink-muted hover:bg-surface-alt hover:text-ink'
+      ? 'bg-emerald-soft text-brand font-semibold'
+      : 'text-ink-muted hover:bg-surface-soft hover:text-ink'
   }`;
 
 export const AdminLayout: React.FC = () => {
-  const { supportThreads, notifications } = useAdminCrm();
+  const { user, portalAccess, signOut } = useAuth();
+  const { supportThreads } = useAdminCrm();
   const { applications: creditApps } = useCredit();
   const { riderQueries, disputes } = useOperations();
   const { priceChangeRequests } = useSettings();
+  const navigate = useNavigate();
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sessionLocked, setSessionLocked] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const resetTimer = () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => {
+        setSessionLocked(true);
+      }, ADMIN_IDLE_TIMEOUT_MS);
+    };
+
+    const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'] as const;
+    events.forEach((evt) => window.addEventListener(evt, resetTimer, { passive: true }));
+    resetTimer();
+
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      events.forEach((evt) => window.removeEventListener(evt, resetTimer));
+    };
+  }, []);
 
   const openThreadsCount = supportThreads.filter((t) => t.status !== 'resolved').length;
   const pendingCreditCount = creditApps.filter((a) =>
@@ -41,125 +78,208 @@ export const AdminLayout: React.FC = () => {
     (r) => r.status === 'pending_review'
   ).length;
 
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-brand">
-            BesideMall Command Center
+  const primaryRoleLabel =
+    portalAccess.staffRoles[0]?.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) ||
+    'Operations Staff';
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/');
+  };
+
+  if (sessionLocked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-surface-soft px-4 dark:bg-bg">
+        <div className="max-w-md rounded-xl border border-line bg-surface p-8 text-center shadow-card">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-soft text-brand">
+            <Lock className="h-5 w-5" />
+          </div>
+          <h1 className="mt-4 text-xl font-bold text-ink">Admin Session Locked</h1>
+          <p className="mt-2 text-sm text-ink-muted">
+            Admin consoles automatically lock after 30 minutes of inactivity. Sign in again to
+            resume operations.
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-            Operations, CRM, Finance &amp; Communications
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-          <span className="rounded-full border border-line bg-surface px-3 py-1.5 font-medium text-ink">
-            {notifications.length} broadcasts sent
-          </span>
-          <span className="rounded-full border border-line bg-surface px-3 py-1.5 font-medium text-ink">
-            {openThreadsCount} open conversations
-          </span>
+          <div className="mt-6 flex justify-center">
+            <Button onClick={() => void handleSignOut()}>Sign In Again</Button>
+          </div>
         </div>
       </div>
+    );
+  }
 
-      <div className="grid gap-6 lg:grid-cols-[248px_1fr] lg:items-start">
-        <aside className="rounded-2xl border border-line bg-surface p-3 shadow-soft lg:sticky lg:top-24">
-          <nav className="grid gap-1 sm:grid-cols-2 lg:grid-cols-1" aria-label="Admin sections">
-            <NavLink to="/admin" end className={navItemClass}>
-              <span className="flex items-center gap-2.5">
-                <BarChart3 className="h-4 w-4" />
-                Overview KPIs
-              </span>
-            </NavLink>
+  const navItems = [
+    { to: '/admin', label: 'Overview KPIs', end: true, Icon: BarChart3, badge: 0 },
+    { to: '/admin/moderation', label: 'Catalog & Vendors', end: false, Icon: PackageCheck, badge: 0 },
+    { to: '/admin/payments', label: 'Payments & Escrow', end: false, Icon: CreditCard, badge: 0 },
+    {
+      to: '/admin/logistics',
+      label: 'Fleet & Payouts',
+      end: false,
+      Icon: Truck,
+      badge: openLogisticsCount,
+    },
+    { to: '/admin/crm', label: 'CRM & Lock Overrides', end: false, Icon: Users, badge: 0 },
+    {
+      to: '/admin/messages',
+      label: 'Support & Alerts',
+      end: false,
+      Icon: MessageSquare,
+      badge: openThreadsCount,
+    },
+    { to: '/admin/marketing', label: 'Email Marketing', end: false, Icon: Mail, badge: 0 },
+    {
+      to: '/admin/credit',
+      label: 'BesideMall Finance',
+      end: false,
+      Icon: Landmark,
+      badge: pendingCreditCount,
+    },
+    {
+      to: '/admin/settings',
+      label: 'Settings, Promos & Ads',
+      end: false,
+      Icon: Settings,
+      badge: pendingPricesCount,
+    },
+    { to: '/admin/security', label: 'Staff Roles & Audit', end: false, Icon: ShieldCheck, badge: 0 },
+  ];
 
-            <NavLink to="/admin/moderation" className={navItemClass}>
-              <span className="flex items-center gap-2.5">
-                <PackageCheck className="h-4 w-4" />
-                Catalog &amp; Vendors
-              </span>
-            </NavLink>
+  return (
+    <div className="flex min-h-screen bg-surface-soft text-ink dark:bg-bg">
+      {/* Desktop Sticky Sidebar */}
+      <aside className="no-print hidden w-64 shrink-0 flex-col border-r border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-[100dvh] lg:overflow-hidden">
+        <div className="shrink-0 border-b border-line px-5 py-5">
+          <Link to="/admin" aria-label="BesideMall Admin Console">
+            <BrandLogo size="sm" />
+          </Link>
+          <div className="mt-4 flex items-center justify-between gap-2">
+            <span className="truncate text-sm font-semibold text-ink">{primaryRoleLabel}</span>
+            <span className="rounded-full bg-emerald-soft px-2 py-0.5 text-[10px] font-semibold text-brand">
+              MFA
+            </span>
+          </div>
+          {user?.email && (
+            <div className="mt-0.5 truncate text-xs text-ink-muted">{user.email}</div>
+          )}
+        </div>
 
-            <NavLink to="/admin/crm" className={navItemClass}>
+        <nav
+          className="sidebar-scroll min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain p-3"
+          aria-label="Admin sections"
+        >
+          {navItems.map(({ to, label, end, Icon, badge }) => (
+            <NavLink key={to} to={to} end={end} className={navItemClass}>
               <span className="flex items-center gap-2.5">
-                <Users className="h-4 w-4" />
-                CRM &amp; Lock Overrides
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{label}</span>
               </span>
-            </NavLink>
-
-            <NavLink to="/admin/messages" className={navItemClass}>
-              <span className="flex items-center gap-2.5">
-                <MessageSquare className="h-4 w-4" />
-                Messages &amp; Alerts
-              </span>
-              {openThreadsCount > 0 && (
-                <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
-                  {openThreadsCount}
+              {badge > 0 && (
+                <span className="font-mono-tabular rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white">
+                  {badge > 99 ? '99+' : badge}
                 </span>
               )}
             </NavLink>
+          ))}
+        </nav>
 
-            <NavLink to="/admin/marketing" className={navItemClass}>
-              <span className="flex items-center gap-2.5">
-                <Mail className="h-4 w-4" />
-                Email Marketing
-              </span>
-            </NavLink>
+        <div className="shrink-0 space-y-2 border-t border-line p-4">
+          <Link
+            to="/"
+            className="flex h-9 items-center gap-2 rounded-lg border border-line-strong bg-surface-soft px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-subtle"
+          >
+            <Store className="h-4 w-4 text-brand" />
+            <span>View Live Storefront</span>
+          </Link>
+          <Link
+            to="/account"
+            className="flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-soft hover:text-ink"
+          >
+            <User className="h-4 w-4 text-brand" />
+            <span>Switch to Buyer Account</span>
+          </Link>
+          <div className="flex items-center justify-between pt-1">
+            <ThemeSwitcher />
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:bg-surface-soft hover:text-danger"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </aside>
 
-            <NavLink to="/admin/payments" className={navItemClass}>
-              <span className="flex items-center gap-2.5">
-                <CreditCard className="h-4 w-4" />
-                Payments &amp; Escrow
-              </span>
-            </NavLink>
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <OfflineBanner />
 
-            <NavLink to="/admin/credit" className={navItemClass}>
-              <span className="flex items-center gap-2.5">
-                <Landmark className="h-4 w-4" />
-                BesideMall Finance
-              </span>
-              {pendingCreditCount > 0 && (
-                <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
-                  {pendingCreditCount}
-                </span>
-              )}
-            </NavLink>
+        {/* Mobile Admin Header */}
+        <div className="no-print sticky top-0 z-30 lg:hidden">
+          <header className="flex items-center justify-between border-b border-line bg-surface px-4 py-3">
+            <Link to="/admin">
+              <BrandLogo size="sm" />
+            </Link>
+            <div className="flex items-center gap-2">
+              <ThemeSwitcher />
+              <button
+                type="button"
+                onClick={() => setDrawerOpen((o) => !o)}
+                aria-label="Toggle admin menu"
+                className="rounded-lg border border-line p-2 text-ink"
+              >
+                {drawerOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </button>
+            </div>
+          </header>
 
-            <NavLink to="/admin/logistics" className={navItemClass}>
-              <span className="flex items-center gap-2.5">
-                <Truck className="h-4 w-4" />
-                Fleet, Queries &amp; Disputes
-              </span>
-              {openLogisticsCount > 0 && (
-                <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
-                  {openLogisticsCount}
-                </span>
-              )}
-            </NavLink>
+          {drawerOpen && (
+            <div className="sidebar-scroll max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-b border-line bg-surface p-3 shadow-sm">
+              <nav className="space-y-1">
+                {navItems.map(({ to, label, end, Icon, badge }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    end={end}
+                    onClick={() => setDrawerOpen(false)}
+                    className={navItemClass}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{label}</span>
+                    </span>
+                    {badge > 0 && (
+                      <span className="font-mono-tabular rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white">
+                        {badge}
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+                <Link
+                  to="/"
+                  onClick={() => setDrawerOpen(false)}
+                  className="mt-2 flex items-center gap-2.5 rounded-lg border border-line bg-surface-soft px-3 py-2 text-sm font-medium text-ink"
+                >
+                  <Store className="h-4 w-4 text-brand" />
+                  <span>View Live Storefront</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-danger"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Sign Out</span>
+                </button>
+              </nav>
+            </div>
+          )}
+        </div>
 
-            <NavLink to="/admin/settings" className={navItemClass}>
-              <span className="flex items-center gap-2.5">
-                <Settings className="h-4 w-4" />
-                Policies, Prices &amp; Ads
-              </span>
-              {pendingPricesCount > 0 && (
-                <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
-                  {pendingPricesCount}
-                </span>
-              )}
-            </NavLink>
-
-            <NavLink to="/admin/security" className={navItemClass}>
-              <span className="flex items-center gap-2.5">
-                <ShieldCheck className="h-4 w-4" />
-                Staff Roles &amp; Audit
-              </span>
-            </NavLink>
-          </nav>
-        </aside>
-
-        <section className="min-w-0">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">
           <Outlet />
-        </section>
+        </main>
       </div>
     </div>
   );

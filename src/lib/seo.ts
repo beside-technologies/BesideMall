@@ -8,6 +8,7 @@ const DEFAULT_DESCRIPTION =
 export interface PageSeoOptions {
   title: string;
   description?: string;
+  imageUrl?: string;
   canonicalPath?: string;
   jsonLd?: Record<string, unknown> | null;
 }
@@ -25,6 +26,7 @@ function setMetaTag(attr: 'name' | 'property', key: string, content: string) {
 export function usePageSeo({
   title,
   description = DEFAULT_DESCRIPTION,
+  imageUrl,
   canonicalPath = '/',
   jsonLd = null,
 }: PageSeoOptions) {
@@ -37,6 +39,9 @@ export function usePageSeo({
     setMetaTag('property', 'og:title', fullTitle);
     setMetaTag('property', 'og:description', description);
     setMetaTag('property', 'og:url', canonicalUrl);
+    if (imageUrl) {
+      setMetaTag('property', 'og:image', imageUrl);
+    }
 
     let link = document.querySelector('link[rel="canonical"]');
     if (!link) {
@@ -63,5 +68,5 @@ export function usePageSeo({
       const old = document.getElementById(scriptId);
       if (old) old.remove();
     };
-  }, [title, description, canonicalPath, jsonLd]);
+  }, [title, description, imageUrl, canonicalPath, jsonLd]);
 }

@@ -1,11 +1,51 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase.ts';
+
+export interface UserProfile {
+  id: string;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  account_type: 'individual' | 'restaurant' | 'trader' | 'farmer';
+  business_name: string | null;
+  default_state: string | null;
+  default_city: string | null;
+  default_address: string | null;
+  onboarding_completed_at: string | null;
+}
+
+export interface PortalAccessState {
+  isStaff: boolean;
+  staffNeedsMfa: boolean;
+  canAccessAdmin: boolean;
+  staffRoles: string[];
+  isVendor: boolean;
+  vendorId: string | null;
+  vendorStatus: string | null;
+  isRider: boolean;
+}
+
+const EMPTY_PORTAL_ACCESS: PortalAccessState = {
+  isStaff: false,
+  staffNeedsMfa: false,
+  canAccessAdmin: false,
+  staffRoles: [],
+  isVendor: false,
+  vendorId: null,
+  vendorStatus: null,
+  isRider: false,
+};
 
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
+  profile: UserProfile | null;
+  portalAccess: PortalAccessState;
   loading: boolean;
+  accountLoaded: boolean;
+  needsOnboarding: boolean;
+  refreshAccountData: () => Promise<{ needsOnboarding: boolean; portalAccess: PortalAccessState }>;
   signInWithGoogle: () => Promise<string | null>;
   sendEmailOtp: (email: string, captchaToken?: string) => Promise<string | null>;
   verifyEmailOtp: (email: string, token: string) => Promise<string | null>;
@@ -16,27 +56,117 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [portalAccess, setPortalAccess] = useState<PortalAccessState>(EMPTY_PORTAL_ACCESS);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const [accountLoaded, setAccountLoaded] = useState<boolean>(!isSupabaseConfigured);
+
+  const hydrateAccount = useCallback(
+    async (
+      targetUser: User | null
+    ): Promise<{ needsOnboarding: boolean; portalAccess: PortalAccessState }> => {
+      if (!isSupabaseConfigured || !supabase || !targetUser) {
+        setProfile(null);
+        setPortalAccess(EMPTY_PORTAL_ACCESS);
+        setAccountLoaded(true);
+        return { needsOnboarding: false, portalAccess: EMPTY_PORTAL_ACCESS };
+      }
+
+      try {
+        const [profileRes, accessRes] = await Promise.all([
+          supabase
+            .from('profiles')
+            .select(
+              'id, full_name, email, phone, account_type, business_name, default_state, default_city, default_address, onboarding_completed_at'
+            )
+            .eq('id', targetUser.id)
+            .maybeSingle(),
+          supabase.rpc('get_my_portal_access'),
+        ]);
+
+        const nextProfile = (profileRes.data as UserProfile | null) ?? null;
+        const rawAccess = (accessRes.data ?? {}) as {
+          is_staff?: boolean;
+          staff_active_unverified_mfa?: boolean;
+          staff_roles?: string[];
+          is_vendor?: boolean;
+          vendor_id?: string | null;
+          vendor_status?: string | null;
+          is_rider?: boolean;
+        };
+
+        const isStaff = Boolean(rawAccess.is_staff);
+        const staffNeedsMfa = Boolean(rawAccess.staff_active_unverified_mfa);
+        const nextAccess: PortalAccessState = {
+          isStaff,
+          staffNeedsMfa,
+          canAccessAdmin: isStaff || staffNeedsMfa,
+          staffRoles: Array.isArray(rawAccess.staff_roles) ? rawAccess.staff_roles : [],
+          isVendor: Boolean(rawAccess.is_vendor),
+          vendorId: rawAccess.vendor_id ?? null,
+          vendorStatus: rawAccess.vendor_status ?? null,
+          isRider: Boolean(rawAccess.is_rider),
+        };
+
+        setProfile(nextProfile);
+        setPortalAccess(nextAccess);
+        setAccountLoaded(true);
+
+        const skipForPrivileged =
+          nextAccess.canAccessAdmin || nextAccess.isVendor || nextAccess.isRider;
+        const needs =
+          !skipForPrivileged &&
+          (!nextProfile || !nextProfile.onboarding_completed_at);
+
+        return { needsOnboarding: needs, portalAccess: nextAccess };
+      } catch {
+        setAccountLoaded(true);
+        return { needsOnboarding: false, portalAccess: EMPTY_PORTAL_ACCESS };
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
       setLoading(false);
+      setAccountLoaded(true);
       return;
     }
 
+    let mounted = true;
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session ?? null);
+      if (!mounted) return;
+      const sess = data.session ?? null;
+      setSession(sess);
       setLoading(false);
+      void hydrateAccount(sess?.user ?? null);
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!mounted) return;
       setSession(nextSession ?? null);
+      if (nextSession?.user) {
+        setAccountLoaded(false);
+        void hydrateAccount(nextSession.user);
+      } else {
+        setProfile(null);
+        setPortalAccess(EMPTY_PORTAL_ACCESS);
+        setAccountLoaded(true);
+      }
     });
 
     return () => {
+      mounted = false;
       sub.subscription.unsubscribe();
     };
-  }, []);
+  }, [hydrateAccount]);
+
+  const refreshAccountData = useCallback(async () => {
+    if (!supabase) return { needsOnboarding: false, portalAccess: EMPTY_PORTAL_ACCESS };
+    const { data } = await supabase.auth.getUser();
+    return hydrateAccount(data.user ?? null);
+  }, [hydrateAccount]);
 
   const signInWithGoogle = async (): Promise<string | null> => {
     if (!supabase) return 'Supabase is not configured yet (.env.local).';
@@ -76,14 +206,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = async () => {
     if (supabase) await supabase.auth.signOut();
+    setProfile(null);
+    setPortalAccess(EMPTY_PORTAL_ACCESS);
   };
+
+  const user = session?.user ?? null;
+  const skipOnboarding =
+    portalAccess.canAccessAdmin || portalAccess.isVendor || portalAccess.isRider;
+  const needsOnboarding = Boolean(
+    isSupabaseConfigured &&
+      user &&
+      accountLoaded &&
+      !skipOnboarding &&
+      (!profile || !profile.onboarding_completed_at)
+  );
 
   return (
     <AuthContext.Provider
       value={{
-        user: session?.user ?? null,
+        user,
         session,
+        profile,
+        portalAccess,
         loading,
+        accountLoaded,
+        needsOnboarding,
+        refreshAccountData,
         signInWithGoogle,
         sendEmailOtp,
         verifyEmailOtp,

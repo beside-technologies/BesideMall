@@ -176,7 +176,7 @@ export function useTopVendors(limit = 6) {
       const { data, error } = await supabase
         .from('vendors_public')
         .select(
-          'id, slug, business_name, pickup_city, pickup_state, supplier_type, overall_score, neatness_avg, timeliness_avg, packaging_avg, quality_avg, rating_count, is_gift_certified'
+          'id, slug, business_name, pickup_city, pickup_state, supplier_type, overall_score, neatness_avg, timeliness_avg, packaging_avg, quality_avg, rating_count, is_gift_certified, logo_url, banner_url, tagline, bio, announcement_bar, brand_accent_hex, business_hours'
         )
         .eq('status', 'active')
         .order('overall_score', { ascending: false })
@@ -198,6 +198,13 @@ export function useTopVendors(limit = 6) {
         qualityAvg: Number(v.quality_avg ?? 5),
         ratingCount: Number(v.rating_count ?? 0),
         isGiftCertified: Boolean(v.is_gift_certified),
+        logoUrl: v.logo_url ? String(v.logo_url) : null,
+        bannerUrl: v.banner_url ? String(v.banner_url) : null,
+        tagline: v.tagline ? String(v.tagline) : null,
+        bio: v.bio ? String(v.bio) : null,
+        announcementBar: v.announcement_bar ? String(v.announcement_bar) : null,
+        brandAccentHex: v.brand_accent_hex ? String(v.brand_accent_hex) : '#0F3D3E',
+        businessHours: v.business_hours ? String(v.business_hours) : null,
       }));
     },
   });
@@ -257,7 +264,7 @@ export function useVendorStore(vendorSlug: string | undefined) {
         const { data: vData } = await supabase
           .from('vendors_public')
           .select(
-            'id, slug, business_name, pickup_city, pickup_state, supplier_type, overall_score, neatness_avg, timeliness_avg, packaging_avg, quality_avg, rating_count, is_gift_certified'
+            'id, slug, business_name, pickup_city, pickup_state, supplier_type, overall_score, neatness_avg, timeliness_avg, packaging_avg, quality_avg, rating_count, is_gift_certified, logo_url, banner_url, tagline, bio, announcement_bar, brand_accent_hex, business_hours'
           )
           .eq('slug', vendorSlug.toLowerCase())
           .eq('status', 'active')
@@ -284,6 +291,13 @@ export function useVendorStore(vendorSlug: string | undefined) {
               qualityAvg: Number(vData.quality_avg ?? 5),
               ratingCount: Number(vData.rating_count ?? 0),
               isGiftCertified: Boolean(vData.is_gift_certified),
+              logoUrl: vData.logo_url ? String(vData.logo_url) : null,
+              bannerUrl: vData.banner_url ? String(vData.banner_url) : null,
+              tagline: vData.tagline ? String(vData.tagline) : null,
+              bio: vData.bio ? String(vData.bio) : null,
+              announcementBar: vData.announcement_bar ? String(vData.announcement_bar) : null,
+              brandAccentHex: vData.brand_accent_hex ? String(vData.brand_accent_hex) : '#0F3D3E',
+              businessHours: vData.business_hours ? String(vData.business_hours) : null,
             },
             products: rows.map(mapDbCatalogRowToProduct),
             isSampleStore: false,
@@ -328,6 +342,13 @@ export interface VendorDashboardProfile {
   quality_avg: number;
   rating_count: number;
   is_gift_certified: boolean;
+  logo_url?: string | null;
+  banner_url?: string | null;
+  tagline?: string | null;
+  bio?: string | null;
+  announcement_bar?: string | null;
+  brand_accent_hex?: string | null;
+  business_hours?: string | null;
 }
 
 export interface VendorDashboardVariant {
@@ -377,13 +398,68 @@ export function useMyVendorCatalog() {
       if (!isSupabaseConfigured || !supabase) {
         return { vendor: null, products: [] };
       }
-      const { data, error } = await supabase.rpc('get_vendor_dashboard_catalog');
-      if (error) throw new Error(error.message);
-      const payload = (data ?? {}) as Partial<VendorDashboardData>;
+      const [dashRes, profRes] = await Promise.all([
+        supabase.rpc('get_vendor_dashboard_catalog'),
+        supabase.rpc('get_my_vendor_profile'),
+      ]);
+      if (dashRes.error) throw new Error(dashRes.error.message);
+      const payload = (dashRes.data ?? {}) as Partial<VendorDashboardData>;
+      const branding = (profRes.data ?? {}) as Partial<VendorDashboardProfile>;
+      const mergedVendor = payload.vendor
+        ? {
+            ...payload.vendor,
+            logo_url: branding.logo_url ?? payload.vendor.logo_url ?? null,
+            banner_url: branding.banner_url ?? payload.vendor.banner_url ?? null,
+            tagline: branding.tagline ?? payload.vendor.tagline ?? null,
+            bio: branding.bio ?? payload.vendor.bio ?? null,
+            announcement_bar: branding.announcement_bar ?? payload.vendor.announcement_bar ?? null,
+            brand_accent_hex: branding.brand_accent_hex ?? payload.vendor.brand_accent_hex ?? '#0F3D3E',
+            business_hours: branding.business_hours ?? payload.vendor.business_hours ?? null,
+          }
+        : null;
       return {
-        vendor: payload.vendor ?? null,
+        vendor: mergedVendor,
         products: Array.isArray(payload.products) ? payload.products : [],
       };
+    },
+  });
+}
+
+export interface UpdateVendorStorefrontInput {
+  logoUrl: string | null;
+  bannerUrl: string | null;
+  tagline: string;
+  bio: string;
+  announcementBar: string;
+  brandAccentHex: string;
+  businessHours: string;
+  customSlug: string;
+}
+
+export function useUpdateVendorStorefront() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: UpdateVendorStorefrontInput) => {
+      if (!isSupabaseConfigured || !supabase) {
+        throw new Error('Supabase is not configured');
+      }
+      const { data, error } = await supabase.rpc('update_my_vendor_storefront', {
+        p_logo_url: input.logoUrl || null,
+        p_banner_url: input.bannerUrl || null,
+        p_tagline: input.tagline || null,
+        p_bio: input.bio || null,
+        p_announcement_bar: input.announcementBar || null,
+        p_brand_accent_hex: input.brandAccentHex || '#0F3D3E',
+        p_business_hours: input.businessHours || null,
+        p_custom_slug: input.customSlug || null,
+      });
+      if (error) throw new Error(error.message);
+      return data as { ok: boolean; slug: string; brand_accent_hex: string };
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['vendor-catalog'] });
+      queryClient.invalidateQueries({ queryKey: ['catalog'] });
     },
   });
 }

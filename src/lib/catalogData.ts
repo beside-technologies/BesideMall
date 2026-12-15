@@ -30,6 +30,13 @@ export interface VendorSummary {
   packagingAvg: number;
   qualityAvg: number;
   isGiftCertified: boolean;
+  logoUrl?: string | null;
+  bannerUrl?: string | null;
+  tagline?: string | null;
+  bio?: string | null;
+  announcementBar?: string | null;
+  brandAccentHex?: string | null;
+  businessHours?: string | null;
 }
 
 export interface ProductVariant {
