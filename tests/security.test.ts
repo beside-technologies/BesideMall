@@ -59,10 +59,13 @@ describe('Phase 0 Security Utilities', () => {
 });
 
 describe('Phase 0 Static Security Guardrails', () => {
-  const migration0012 = fs.readFileSync(
-    path.join(ROOT, 'supabase/migrations/202612150012_phase0_security_hardening.sql'),
-    'utf8'
-  );
+  const migration0012 = [
+    'supabase/migrations/202612150012_phase0_1_rbac_views_and_rls.sql',
+    'supabase/migrations/202612150013_phase0_2_orders_and_dispatch_rpcs.sql',
+    'supabase/migrations/202612150014_phase0_3_payments_maker_checker_and_grants.sql',
+  ]
+    .map((rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8'))
+    .join('\n\n');
 
   it('revokes PUBLIC and anon execute grants and sets default function privileges', () => {
     expect(migration0012).toContain(
