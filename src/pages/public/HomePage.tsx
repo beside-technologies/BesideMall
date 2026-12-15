@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronDown, Gift, ShieldCheck, Star, Store, Users } from 'lucide-react';
+import { ArrowRight, ChevronDown, Gift, HandCoins, Lock, ShieldCheck, Star, Store, Users } from 'lucide-react';
 import { ProductCard } from '../../components/store/ProductCard.tsx';
 import { SponsoredAdBanner } from '../../components/store/SponsoredAdBanner.tsx';
 import { Button } from '../../components/ui/Button.tsx';
@@ -82,6 +82,7 @@ const MARQUEE_ITEMS = [
   'Farm-Gate Tomatoes & Peppers',
   'Oven-Dried Catfish',
   'Send Food Gifts & Hampers',
+  '1-Tap Pay For Me Links',
   'Private Buying Rooms',
   'Digital-Scale Verified',
   'Lock & Pay Price Freeze',
@@ -394,6 +395,117 @@ export const HomePage: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {/* 2B. SIGNATURE WAYS TO SHOP (PAY FOR ME, GIFT DROPS, BUYING ROOMS, LOCK & PAY) */}
+      <section className="border-b border-line bg-surface-soft/70 py-10">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Link
+              to="/rooms"
+              className="group flex flex-col justify-between rounded-2xl border border-line bg-surface p-5 shadow-card transition-all hover:border-brand/50 hover:shadow-md"
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand/10 text-brand">
+                    <Users className="h-5 w-5" />
+                  </span>
+                  <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-bold uppercase text-brand">
+                    Group Chat
+                  </span>
+                </div>
+                <h3 className="mt-3.5 text-sm font-bold text-ink group-hover:text-brand">
+                  Private Buying Rooms
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                  Shop together in reusable invite-code groups with live chat, custom item/qty
+                  rules &amp; multi-address delivery.
+                </p>
+              </div>
+              <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand">
+                Open a Room <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+
+            <Link
+              to="/catalog?mode=gift"
+              className="group flex flex-col justify-between rounded-2xl border border-line bg-surface p-5 shadow-card transition-all hover:border-accent/50 hover:shadow-md"
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-accent">
+                    <Gift className="h-5 w-5" />
+                  </span>
+                  <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-bold uppercase text-accent">
+                    Surprise
+                  </span>
+                </div>
+                <h3 className="mt-3.5 text-sm font-bold text-ink group-hover:text-accent">
+                  Food Gift Drops
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                  Send sealed hampers &amp; staples to parents or friends anywhere in Nigeria — hide
+                  or show prices at checkout.
+                </p>
+              </div>
+              <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                Send a Gift <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+
+            <Link
+              to="/catalog"
+              className="group flex flex-col justify-between rounded-2xl border border-line bg-surface p-5 shadow-card transition-all hover:border-brand/50 hover:shadow-md"
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    <HandCoins className="h-5 w-5" />
+                  </span>
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    1-Tap Link
+                  </span>
+                </div>
+                <h3 className="mt-3.5 text-sm font-bold text-ink group-hover:text-brand">
+                  Pay For Me
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                  Fill your foodstuff basket and tap <strong>Pay For Me</strong> at checkout to send
+                  a verified payment link to family, a partner, or abroad.
+                </p>
+              </div>
+              <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand">
+                Build a Basket <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+
+            <Link
+              to="/catalog?mode=lock"
+              className="group flex flex-col justify-between rounded-2xl border border-line bg-surface p-5 shadow-card transition-all hover:border-brand/50 hover:shadow-md"
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                    <Lock className="h-5 w-5" />
+                  </span>
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                    {installmentSettings.defaultDepositPct}% Down
+                  </span>
+                </div>
+                <h3 className="mt-3.5 text-sm font-bold text-ink group-hover:text-brand">
+                  Lock &amp; Pay
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                  Freeze today’s price and reserve stock with a deposit, then clear the balance
+                  within {installmentSettings.defaultWindowMinDays}–{installmentSettings.defaultWindowMaxDays} days.
+                </p>
+              </div>
+              <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-brand">
+                Lock Prices <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </section>
 
       {/* 3. SHOP BY CATEGORY BENTO */}
       <section className="border-b border-line bg-bg py-14 sm:py-16">
