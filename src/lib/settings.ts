@@ -42,6 +42,8 @@ export interface PlatformSettings {
   enablePaystack: boolean;
   enableFlutterwave: boolean;
   defaultPaymentMethod: PaymentMethodOption;
+  referralProgramEnabled: boolean;
+  referralRewardKobo: number;
 }
 
 export function getEnabledPaymentMethods(settings: PlatformSettings): {
@@ -163,6 +165,8 @@ export const INITIAL_PLATFORM_SETTINGS: PlatformSettings = {
   enablePaystack: false,
   enableFlutterwave: false,
   defaultPaymentMethod: 'bank_transfer',
+  referralProgramEnabled: false,
+  referralRewardKobo: 100_000,
 };
 
 export const INITIAL_PRICE_REQUESTS: PriceChangeRequest[] = [

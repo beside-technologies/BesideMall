@@ -10,7 +10,7 @@ CREATE EXTENSION IF NOT EXISTS pgtap;
 
 BEGIN;
 
-SELECT plan(14);
+SELECT plan(16);
 
 DO $$
 DECLARE
@@ -135,7 +135,28 @@ SELECT throws_ok(
   'P5-08: per_user_limit = 1 blocks Buyer 1 from reusing WELCOME1000'
 );
 
--- 4. Referral code: Buyer 1 generates code, cannot self-refer; Buyer 2 applies it cleanly
+-- 4. Referral program is OFF by default; Owner enables with custom reward ₦750 (75,000 kobo)
+SELECT is(
+  (public.get_or_create_my_referral_code() ->> 'enabled')::BOOLEAN,
+  false,
+  'P5-09a: referral program is OFF by default until Owner turns it on'
+);
+
+SELECT throws_ok(
+  $$ SELECT public.apply_referral_code('BM-REF-ANY123') $$,
+  NULL,
+  'P5-09b: apply_referral_code blocked server-side while referral program is OFF'
+);
+
+RESET ROLE;
+UPDATE public.platform_settings
+SET referral_program_enabled = true, referral_reward_kobo = 75000
+WHERE id = 1;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"60000000-0000-4000-8000-000000000003","role":"authenticated","aal":"aal1"}', true);
+
+-- Buyer 1 generates code, cannot self-refer; Buyer 2 applies it cleanly with exact Owner reward
 DO $$
 DECLARE v_ref JSONB;
 BEGIN
@@ -145,7 +166,7 @@ END $$;
 
 SELECT ok(
   current_setting('pgtap.p5_refcode') LIKE 'BM-REF-%',
-  'P5-09: Buyer 1 generates unique BM-REF referral code'
+  'P5-09: Buyer 1 generates unique BM-REF referral code once enabled by Owner'
 );
 
 SELECT throws_ok(
@@ -168,9 +189,9 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims', '{"sub":"60000000-0000-4000-8000-000000000004","role":"authenticated","aal":"aal1"}', true);
 
 SELECT is(
-  (public.apply_referral_code(current_setting('pgtap.p5_refcode')) ->> 'ok')::BOOLEAN,
-  true,
-  'P5-12: Buyer 2 applies Buyer 1 referral code cleanly'
+  (public.apply_referral_code(current_setting('pgtap.p5_refcode')) ->> 'reward_kobo')::BIGINT,
+  75000::BIGINT,
+  'P5-12: Buyer 2 applies Buyer 1 referral code cleanly with live Owner-configured reward'
 );
 
 SELECT throws_ok(

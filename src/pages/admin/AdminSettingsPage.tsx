@@ -558,6 +558,67 @@ export const AdminSettingsPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Owner Referral Program Toggle */}
+            <div className="rounded-xl border border-line bg-surface p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-ink">
+                    Buyer Referral Bonus (Owner-Controlled)
+                  </h2>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    Off by default. When turned off, the Refer &amp; Earn card is hidden on user
+                    accounts and referral redemptions are blocked on the server.
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                    platDraft.referralProgramEnabled
+                      ? 'bg-emerald-soft text-emerald'
+                      : 'bg-surface-soft text-ink-muted'
+                  }`}
+                >
+                  {platDraft.referralProgramEnabled ? 'Enabled' : 'Disabled'}
+                </span>
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-bg p-3 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={platDraft.referralProgramEnabled}
+                    onChange={(e) =>
+                      setPlatDraft({ ...platDraft, referralProgramEnabled: e.target.checked })
+                    }
+                    className="mt-0.5 accent-brand"
+                  />
+                  <span>
+                    <strong className="block text-ink">Enable Referral Program</strong>
+                    <span className="text-ink-muted">
+                      Show Refer Friends &amp; Earn on buyer accounts and allow BM-REF codes
+                    </span>
+                  </span>
+                </label>
+
+                <label className="block text-xs">
+                  <span className="font-semibold text-ink">Referral Bonus Amount (₦)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={100}
+                    disabled={!platDraft.referralProgramEnabled}
+                    value={Math.round(platDraft.referralRewardKobo / 100)}
+                    onChange={(e) =>
+                      setPlatDraft({
+                        ...platDraft,
+                        referralRewardKobo: Math.max(0, Math.round(Number(e.target.value) || 0)) * 100,
+                      })
+                    }
+                    className="tabular-naira mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm text-ink disabled:opacity-50"
+                  />
+                </label>
+              </div>
+            </div>
+
             <div className="flex justify-end">
               <button
                 type="submit"

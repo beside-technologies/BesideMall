@@ -114,6 +114,14 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             d.default_payment_method === 'paystack' || d.default_payment_method === 'flutterwave'
               ? d.default_payment_method
               : 'bank_transfer',
+          referralProgramEnabled:
+            d.referral_program_enabled !== undefined
+              ? Boolean(d.referral_program_enabled)
+              : prev.referralProgramEnabled,
+          referralRewardKobo:
+            d.referral_reward_kobo !== undefined
+              ? Number(d.referral_reward_kobo)
+              : prev.referralRewardKobo,
         }));
       }
 
@@ -232,6 +240,8 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           enable_paystack: next.enablePaystack,
           enable_flutterwave: next.enableFlutterwave,
           default_payment_method: next.defaultPaymentMethod,
+          referral_program_enabled: next.referralProgramEnabled,
+          referral_reward_kobo: next.referralRewardKobo,
         })
         .eq('id', 1);
       if (error) return { ok: false, error: error.message };

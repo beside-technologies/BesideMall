@@ -28,7 +28,8 @@ export interface AdminPromoCodeRow {
 }
 
 export interface MyReferralCodeData {
-  code: string;
+  enabled?: boolean;
+  code: string | null;
   reward_kobo: number;
   total_referrals: number;
 }

@@ -96,7 +96,9 @@ export const AccountWalletPage: React.FC = () => {
 
   const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
   const { data: liveTrack } = useOrderLiveTracking(trackingOrderId);
-  const { data: myReferral } = useMyReferralCode(Boolean(user));
+  const { data: myReferral } = useMyReferralCode(
+    Boolean(user && platformSettings.referralProgramEnabled)
+  );
   const applyReferral = useApplyReferralCode();
   const [refInput, setRefInput] = useState('');
   const [refNotice, setRefNotice] = useState<string | null>(null);
@@ -457,8 +459,8 @@ export const AccountWalletPage: React.FC = () => {
             )}
           </form>
 
-          {/* Buyer Referral Card */}
-          {user && myReferral && (
+          {/* Buyer Referral Card — only shown when Owner enables the referral program */}
+          {user && platformSettings.referralProgramEnabled && myReferral?.enabled !== false && myReferral?.code && (
             <div className="space-y-3 rounded-2xl border border-line bg-surface p-5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
