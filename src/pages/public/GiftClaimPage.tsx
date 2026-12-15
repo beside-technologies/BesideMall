@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CheckCircle2, Clock, Gift, ShieldCheck } from 'lucide-react';
 import { ALL_NIGERIA_STATES } from '../../lib/catalogData.ts';
+import { formatNairaFromKobo } from '../../lib/money.ts';
 import { Button } from '../../components/ui/Button.tsx';
 import { StateBlock } from '../../components/ui/StateBlock.tsx';
 import { useClaimGiftDrop, useGiftDropByCode } from '../../hooks/useCommerceFlows.ts';
@@ -90,7 +91,7 @@ export const GiftClaimPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-tint px-3 py-1 text-xs font-semibold text-accent">
             <Gift className="h-3.5 w-3.5" />
-            Price-Hidden Food Gift Drop
+            {gift.hide_prices ? 'Price-Hidden Food Gift Drop' : 'BesideMall Food Gift Drop'}
           </span>
           {gift.expires_at && !isClaimed && (
             <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
@@ -129,14 +130,26 @@ export const GiftClaimPage: React.FC = () => {
                     {item.variant_label} &times; {item.qty}
                   </p>
                 </div>
-                {gift.hide_prices && (
+                {gift.hide_prices || !item.line_total_kobo ? (
                   <span className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
                     Gift
+                  </span>
+                ) : (
+                  <span className="font-mono-tabular text-sm font-bold text-ink">
+                    {formatNairaFromKobo(item.line_total_kobo)}
                   </span>
                 )}
               </div>
             );
           })}
+          {!gift.hide_prices && gift.total_kobo && (
+            <div className="flex items-center justify-between py-3 text-sm font-bold">
+              <span className="text-ink-muted">Gift Value</span>
+              <span className="font-mono-tabular text-brand">
+                {formatNairaFromKobo(gift.total_kobo)}
+              </span>
+            </div>
+          )}
         </div>
 
         {isClaimed ? (

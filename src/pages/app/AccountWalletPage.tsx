@@ -12,6 +12,7 @@ import {
   Navigation,
   Package,
   RotateCcw,
+  Share2,
   ShieldCheck,
   Store,
   Truck,
@@ -43,6 +44,7 @@ import {
   useOrderLiveTracking,
 } from '../../hooks/useAnalytics.ts';
 import { useApplyReferralCode, useMyReferralCode } from '../../hooks/useGrowth.ts';
+import { useCreatePayForMeRequest } from '../../hooks/useCommerceFlows.ts';
 import { useMyPortalAccess } from '../../hooks/usePortalAccess.ts';
 
 const TIMELINE_STEPS = [
@@ -93,6 +95,9 @@ export const AccountWalletPage: React.FC = () => {
   const submitProof = useSubmitBankTransferProof();
   const cancelOrder = useBuyerCancelUnpaidOrder();
   const fetchReorder = useFetchReorderItems();
+  const createPayForMe = useCreatePayForMeRequest();
+  const [pfmLinks, setPfmLinks] = useState<Record<string, string>>({});
+  const [copiedPfmOrderId, setCopiedPfmOrderId] = useState<string | null>(null);
 
   const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
   const { data: liveTrack } = useOrderLiveTracking(trackingOrderId);
@@ -751,16 +756,83 @@ export const AccountWalletPage: React.FC = () => {
                     )}
 
                     {canCancel && (
-                      <button
-                        type="button"
-                        disabled={cancelOrder.isPending}
-                        onClick={() => handleCancelOrder(ord)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
-                      >
-                        <XCircle className="h-3.5 w-3.5" /> Cancel Unpaid Order
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={createPayForMe.isPending}
+                          onClick={async () => {
+                            setOrderNotice(null);
+                            try {
+                              const res = await createPayForMe.mutateAsync({ orderId: ord.id });
+                              setPfmLinks((prev) => ({ ...prev, [ord.id]: res.share_url }));
+                            } catch (err) {
+                              setOrderNotice({
+                                type: 'err',
+                                text:
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Unable to create Pay-for-Me link.',
+                              });
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-brand/40 bg-emerald-soft/60 px-3 py-2 text-xs font-semibold text-brand hover:bg-emerald-soft disabled:opacity-50"
+                        >
+                          <Share2 className="h-3.5 w-3.5" /> Ask Someone to Pay
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={cancelOrder.isPending}
+                          onClick={() => handleCancelOrder(ord)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" /> Cancel Unpaid Order
+                        </button>
+                      </>
                     )}
                   </div>
+
+                  {/* Generated 1-Tap Pay-for-Me Share Box */}
+                  {pfmLinks[ord.id] && (
+                    <div className="rounded-xl border border-brand/30 bg-emerald-soft/40 p-3 text-xs">
+                      <p className="font-semibold text-ink">
+                        Share this secure Pay-for-Me link (address &amp; phone stay private):
+                      </p>
+                      <p className="font-mono-tabular mt-1 truncate rounded border border-line bg-surface px-2.5 py-1.5 text-[11px] text-brand">
+                        {pfmLinks[ord.id]}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await navigator.clipboard.writeText(pfmLinks[ord.id]).catch(() => {});
+                            setCopiedPfmOrderId(ord.id);
+                            setTimeout(() => setCopiedPfmOrderId(null), 1800);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-3 py-1.5 font-semibold text-ink hover:border-brand"
+                        >
+                          {copiedPfmOrderId === ord.id ? (
+                            <Check className="h-3.5 w-3.5 text-emerald" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          {copiedPfmOrderId === ord.id ? 'Copied' : 'Copy Link'}
+                        </button>
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(
+                            `Hi! Please help settle my BesideMall order ${ord.order_number} (${formatNairaFromKobo(
+                              ord.total_kobo
+                            )}): ${pfmLinks[ord.id]}`
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald px-3 py-1.5 font-semibold text-white hover:opacity-90"
+                        >
+                          <Share2 className="h-3.5 w-3.5" /> Share on WhatsApp
+                        </a>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Live Rider GPS Map Panel (Visible only while order is actively in transit) */}
                   {trackingOrderId === ord.id && liveTrack && (

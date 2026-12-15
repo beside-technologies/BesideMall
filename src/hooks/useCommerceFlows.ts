@@ -311,6 +311,7 @@ export interface GiftDropData {
   is_anonymous: boolean;
   gift_message: string | null;
   hide_prices: boolean;
+  total_kobo?: number | null;
   claim_status: 'direct_ready' | 'unclaimed' | 'claimed' | 'expired' | 'refunded_wallet';
   claimed_at: string | null;
   expires_at: string | null;
@@ -319,6 +320,7 @@ export interface GiftDropData {
     variant_label: string;
     qty: number;
     image_urls: string[] | null;
+    line_total_kobo?: number | null;
   }>;
 }
 
@@ -486,6 +488,56 @@ export function useAdminSetAdStatus() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin-ads'] });
       qc.invalidateQueries({ queryKey: ['active-ads'] });
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 5. CURATED HOMEPAGE HERO FEATURED PRODUCTS
+// ---------------------------------------------------------------------------
+export interface HeroFeaturedProduct {
+  id: string;
+  slug: string;
+  title: string;
+  unit_label: string | null;
+  solo_price_kobo: number;
+  group_price_kobo: number | null;
+  image_urls: string[] | null;
+  vendor_name: string;
+  category_name: string;
+  hero_sort_order: number;
+}
+
+export function useHeroFeaturedProducts(limit = 4) {
+  return useQuery<HeroFeaturedProduct[]>({
+    queryKey: ['hero-featured-products', limit],
+    enabled: Boolean(isSupabaseConfigured && supabase),
+    staleTime: 30_000,
+    queryFn: async () => {
+      if (!supabase) return [];
+      const { data, error } = await supabase.rpc('get_hero_featured_products', { p_limit: limit });
+      if (error) return [];
+      return Array.isArray(data) ? (data as HeroFeaturedProduct[]) : [];
+    },
+  });
+}
+
+export function useAdminSetHeroFeatured() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { productId: string; featured: boolean; sortOrder?: number }) => {
+      if (!supabase) throw new Error('Supabase not configured');
+      const { data, error } = await supabase.rpc('admin_set_product_hero_featured', {
+        p_product_id: input.productId,
+        p_featured: input.featured,
+        p_sort_order: input.sortOrder ?? 10,
+      });
+      if (error) throw new Error(error.message);
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['hero-featured-products'] });
+      qc.invalidateQueries({ queryKey: ['admin-moderation'] });
     },
   });
 }

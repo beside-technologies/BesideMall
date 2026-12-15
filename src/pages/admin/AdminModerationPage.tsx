@@ -19,6 +19,10 @@ import {
   useReviewOnboardingDecision,
   useSetVendorStatus,
 } from '../../hooks/useCatalog.ts';
+import {
+  useAdminSetHeroFeatured,
+  useHeroFeaturedProducts,
+} from '../../hooks/useCommerceFlows.ts';
 
 type QueueTab = 'products' | 'onboarding' | 'vendors';
 
@@ -40,6 +44,9 @@ export const AdminModerationPage: React.FC = () => {
   const reviewOnboarding = useReviewOnboardingDecision();
   const moderateProduct = useModerateProduct();
   const setVendorStatus = useSetVendorStatus();
+  const setHeroFeatured = useAdminSetHeroFeatured();
+  const { data: heroPinned = [] } = useHeroFeaturedProducts(8);
+  const heroPinnedIds = new Set(heroPinned.map((h) => h.id));
 
   const [tab, setTab] = useState<QueueTab>('products');
   const [commissionDrafts, setCommissionDrafts] = useState<Record<string, string>>({});
@@ -311,6 +318,42 @@ export const AdminModerationPage: React.FC = () => {
                       placeholder="Moderation note (optional)"
                       className="rounded-lg border border-line bg-bg px-2.5 py-1.5 text-xs text-ink"
                     />
+                    {p.moderation_status === 'active' && (
+                      <button
+                        type="button"
+                        disabled={setHeroFeatured.isPending}
+                        onClick={async () => {
+                          const currentlyPinned = heroPinnedIds.has(p.id);
+                          try {
+                            await setHeroFeatured.mutateAsync({
+                              productId: p.id,
+                              featured: !currentlyPinned,
+                            });
+                            setToast({
+                              type: 'ok',
+                              text: currentlyPinned
+                                ? `Removed "${p.title}" from Homepage Hero.`
+                                : `Pinned "${p.title}" to the Homepage Hero showcase.`,
+                            });
+                          } catch (err) {
+                            setToast({
+                              type: 'err',
+                              text:
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Unable to update Hero pinning.',
+                            });
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 font-semibold transition disabled:opacity-50 ${
+                          heroPinnedIds.has(p.id)
+                            ? 'border-accent bg-tint text-accent'
+                            : 'border-line bg-bg text-ink hover:border-brand'
+                        }`}
+                      >
+                        {heroPinnedIds.has(p.id) ? '★ Pinned in Hero' : 'Pin to Hero'}
+                      </button>
+                    )}
                     {p.moderation_status !== 'active' && (
                       <button
                         type="button"

@@ -8,6 +8,7 @@ import {
   CreditCard,
   Landmark,
   MapPin,
+  Share2,
   Trash2,
   Upload,
   X,
@@ -45,6 +46,7 @@ import {
   useValidatePromo,
   type ValidatedPromoResult,
 } from '../../hooks/useGrowth.ts';
+import { useCreatePayForMeRequest } from '../../hooks/useCommerceFlows.ts';
 
 const PAYMENT_METHOD_LABELS: Record<
   PaymentMethodOption,
@@ -92,6 +94,8 @@ export const CartDrawer: React.FC = () => {
   const submitProof = useSubmitBankTransferProof();
   const validatePromo = useValidatePromo();
   const applyPromo = useApplyPromoToSession();
+  const createPayForMe = useCreatePayForMeRequest();
+  const [pfmShareUrl, setPfmShareUrl] = useState<string | null>(null);
   const [checkoutIdempotencyKey, setCheckoutIdempotencyKey] = useState<string>(() =>
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? `chk_${crypto.randomUUID()}`
@@ -638,6 +642,66 @@ export const CartDrawer: React.FC = () => {
                   >
                     Pay later from My Orders &rarr;
                   </Link>
+
+                  {/* 1-Tap Ask Someone Else to Pay (Pay-for-Me) */}
+                  {activeSession.orders[0] && (
+                    <div className="rounded-xl border border-dashed border-brand/35 bg-emerald-soft/40 p-3.5 text-xs">
+                      <p className="font-semibold text-ink">Want someone else to pay for this basket?</p>
+                      {pfmShareUrl ? (
+                        <div className="mt-2 space-y-2">
+                          <p className="font-mono-tabular truncate rounded border border-line bg-surface px-2.5 py-1.5 text-[11px] text-brand">
+                            {pfmShareUrl}
+                          </p>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyText('pfm', pfmShareUrl)}
+                              className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-semibold text-ink hover:border-brand"
+                            >
+                              {copiedKey === 'pfm' ? <Check className="h-3.5 w-3.5 text-emerald" /> : <Copy className="h-3.5 w-3.5" />}
+                              {copiedKey === 'pfm' ? 'Copied' : 'Copy Link'}
+                            </button>
+                            <a
+                              href={`https://wa.me/?text=${encodeURIComponent(
+                                `Hi! Please help settle my BesideMall foodstuff order (${formatNairaFromKobo(
+                                  activeSession.due_now_kobo
+                                )}): ${pfmShareUrl}`
+                              )}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-emerald px-2.5 py-1.5 font-semibold text-white hover:opacity-90"
+                            >
+                              <Share2 className="h-3.5 w-3.5" /> WhatsApp
+                            </a>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={createPayForMe.isPending}
+                          onClick={async () => {
+                            setCheckoutError(null);
+                            try {
+                              const res = await createPayForMe.mutateAsync({
+                                orderId: activeSession.orders[0].order_id,
+                              });
+                              setPfmShareUrl(res.share_url);
+                            } catch (err) {
+                              setCheckoutError(
+                                err instanceof Error ? err.message : 'Unable to generate Pay-for-Me link.'
+                              );
+                            }
+                          }}
+                          className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-brand bg-surface px-3 py-2 font-semibold text-brand hover:bg-brand hover:text-brand-ink disabled:opacity-50"
+                        >
+                          <Share2 className="h-3.5 w-3.5" />
+                          {createPayForMe.isPending
+                            ? 'Generating Secure Link...'
+                            : 'Generate Pay-for-Me Link'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </form>
               ) : (
                 <div className="space-y-3 rounded-xl border border-line bg-surface-soft p-4">

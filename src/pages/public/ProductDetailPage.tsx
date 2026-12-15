@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, ImagePlus, Minus, Plus, Star } from 'lucide-react';
 import {
   INITIAL_PRODUCT_REVIEWS,
@@ -19,6 +19,7 @@ import { useSettings } from '../../context/SettingsContext.tsx';
 import { useCart } from '../../context/CartContext.tsx';
 import { useCatalogRealtimeSync, useProductBySlug } from '../../hooks/useCatalog.ts';
 import { useProductReviews, useSubmitProductReview } from '../../hooks/useGrowth.ts';
+import { useCreateGroupPool } from '../../hooks/useCommerceFlows.ts';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { uploadBesideMallFile } from '../../lib/storage.ts';
 import { usePageSeo } from '../../lib/seo.ts';
@@ -27,6 +28,8 @@ type PurchaseTab = 'solo' | 'group' | 'lock' | 'gift';
 
 export const ProductDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
+  const createGroupPool = useCreateGroupPool();
   useCatalogRealtimeSync();
   const { data: product, isLoading } = useProductBySlug(slug);
 
@@ -786,6 +789,38 @@ export const ProductDetailPage: React.FC = () => {
                       ? 'Add Gift Drop to Basket'
                       : 'Add to Basket'}
               </button>
+
+              {tab === 'group' && !isSample && !isSoldOut && (
+                <button
+                  type="button"
+                  disabled={createGroupPool.isPending}
+                  onClick={async () => {
+                    if (!user) {
+                      navigate(`/auth?next=${encodeURIComponent(`/catalog/${product.slug}`)}`);
+                      return;
+                    }
+                    try {
+                      const res = await createGroupPool.mutateAsync({
+                        productId: product.id,
+                        variantId: selectedVariant.id,
+                        billingMode,
+                        selectionMode,
+                        deliveryMode,
+                      });
+                      navigate(`/group/${res.pool_code}`);
+                    } catch (err) {
+                      setAddedBanner(
+                        err instanceof Error ? err.message : 'Unable to launch live pool.'
+                      );
+                    }
+                  }}
+                  className="flex w-full items-center justify-center rounded-brand border border-brand bg-emerald-soft/60 px-5 py-3 text-sm font-semibold text-brand transition hover:bg-emerald-soft disabled:opacity-50"
+                >
+                  {createGroupPool.isPending
+                    ? 'Launching Live Pool...'
+                    : 'Launch Live Pool & Get Invite Link'}
+                </button>
+              )}
 
               {addedBanner && (
                 <div className="flex items-center gap-2 rounded-lg border border-emerald/30 bg-emerald-soft px-3 py-2 text-xs font-medium text-emerald">

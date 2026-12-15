@@ -161,6 +161,7 @@ export type StaffRole =
   | 'ops_manager'
   | 'finance_admin'
   | 'catalog_admin'
+  | 'ads_manager'
   | 'logistics_lead'
   | 'support_agent';
 

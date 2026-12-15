@@ -8,6 +8,7 @@ const ALL_ROLES: Array<{ key: StaffRole; label: string }> = [
   { key: 'ops_manager', label: 'Ops Manager' },
   { key: 'finance_admin', label: 'Finance Admin' },
   { key: 'catalog_admin', label: 'Catalog Admin' },
+  { key: 'ads_manager', label: 'Ads Manager' },
   { key: 'logistics_lead', label: 'Logistics Lead' },
   { key: 'support_agent', label: 'Support Agent' },
 ];

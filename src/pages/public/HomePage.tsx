@@ -13,6 +13,8 @@ import {
   useCatalogRealtimeSync,
   useTopVendors,
 } from '../../hooks/useCatalog.ts';
+import { useHeroFeaturedProducts } from '../../hooks/useCommerceFlows.ts';
+import { formatNairaFromKobo } from '../../lib/money.ts';
 import { usePageSeo } from '../../lib/seo.ts';
 
 interface HeroSlide {
@@ -178,14 +180,31 @@ export const HomePage: React.FC = () => {
 
   const { data: categories = [] } = useCatalogCategories();
   const { data: topVendors = [] } = useTopVendors(6);
+  const { data: heroPinned = [] } = useHeroFeaturedProducts(4);
+
+  const displaySlides = useMemo<HeroSlide[]>(() => {
+    if (heroPinned.length === 0) return HERO_SLIDES;
+    return heroPinned.map((p) => {
+      const img =
+        (Array.isArray(p.image_urls) && p.image_urls[0]) || '/images/products/garri-beans.jpg';
+      return {
+        id: p.id,
+        tabLabel: p.category_name.split(' ')[0] || 'Featured',
+        title: `${p.title} — ${formatNairaFromKobo(p.solo_price_kobo)}`,
+        subtitle: `${p.unit_label || 'Verified pack'} • Supplied by ${p.vendor_name}`,
+        to: `/catalog/${p.slug}`,
+        image: img,
+      };
+    });
+  }, [heroPinned]);
 
   useEffect(() => {
     if (heroPaused) return;
     const id = window.setInterval(() => {
-      setHeroSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+      setHeroSlideIdx((prev) => (prev + 1) % displaySlides.length);
     }, 5200);
     return () => window.clearInterval(id);
-  }, [heroPaused]);
+  }, [displaySlides.length, heroPaused]);
 
   const liveCategoryCovers = useMemo(() => {
     const map: Record<string, string> = {};
@@ -196,7 +215,7 @@ export const HomePage: React.FC = () => {
     return map;
   }, [products]);
 
-  const activeSlide = HERO_SLIDES[heroSlideIdx];
+  const activeSlide = displaySlides[heroSlideIdx % displaySlides.length];
   const activeSlideImage =
     (activeSlide.categorySlug && liveCategoryCovers[activeSlide.categorySlug]) || activeSlide.image;
 
@@ -302,9 +321,12 @@ export const HomePage: React.FC = () => {
                 </div>
 
                 {/* Slide Tabs + Animated Progress Bar */}
-                <div className="grid grid-cols-4 border-t border-white/15 bg-[#0B292A]">
-                  {HERO_SLIDES.map((slide, idx) => {
-                    const isActive = idx === heroSlideIdx;
+                <div
+                  style={{ gridTemplateColumns: `repeat(${displaySlides.length}, minmax(0, 1fr))` }}
+                  className="grid border-t border-white/15 bg-[#0B292A]"
+                >
+                  {displaySlides.map((slide, idx) => {
+                    const isActive = idx === heroSlideIdx % displaySlides.length;
                     return (
                       <button
                         key={slide.id}
