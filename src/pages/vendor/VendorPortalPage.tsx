@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  Camera,
   Check,
   CheckCircle2,
   ClipboardList,
@@ -41,6 +42,7 @@ import {
   useVendorOrders,
   useVendorStartPreparing,
 } from '../../hooks/useOrders.ts';
+import { useVendorMarkReadyForPickup } from '../../hooks/useLogistics.ts';
 
 type VendorTab = 'catalog' | 'orders' | 'form';
 
@@ -73,6 +75,11 @@ export const VendorPortalPage: React.FC = () => {
   const publishMutation = useToggleProductPublished();
   const decideOrder = useVendorDecideOrder();
   const startPreparing = useVendorStartPreparing();
+  const markReady = useVendorMarkReadyForPickup();
+
+  const [readyWeightDrafts, setReadyWeightDrafts] = useState<Record<string, string>>({});
+  const [readyPhotoDrafts, setReadyPhotoDrafts] = useState<Record<string, string>>({});
+  const [readyCodes, setReadyCodes] = useState<Record<string, string>>({});
 
   const [activeTab, setActiveTab] = useState<VendorTab>('catalog');
   const [copiedStore, setCopiedStore] = useState(false);
@@ -776,6 +783,101 @@ export const VendorPortalPage: React.FC = () => {
                       </div>
                     ))}
                   </div>
+
+                  {['vendor_accepted', 'preparing'].includes(ord.status) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-brand/25 bg-surface-soft p-3">
+                      <input
+                        type="number"
+                        step="0.1"
+                        min={0.1}
+                        value={
+                          readyWeightDrafts[ord.id] ??
+                          String(Number((ord.total_weight_grams / 1000).toFixed(2)))
+                        }
+                        onChange={(e) =>
+                          setReadyWeightDrafts((prev) => ({ ...prev, [ord.id]: e.target.value }))
+                        }
+                        aria-label="Measured scale weight (kg)"
+                        placeholder="Scale kg"
+                        className="tabular-naira w-24 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-ink"
+                      />
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1.5 font-medium text-ink hover:border-brand">
+                        <Camera className="h-3.5 w-3.5 text-brand" />
+                        <span>{readyPhotoDrafts[ord.id] ? 'Photo Ready' : 'Pack Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            const res = await uploadBesideMallFile(
+                              'dispatch-proofs',
+                              `pack-${ord.order_number}`,
+                              f
+                            );
+                            if (res.ok && res.path) {
+                              setReadyPhotoDrafts((prev) => ({ ...prev, [ord.id]: res.path }));
+                              setToast({
+                                type: 'ok',
+                                text: `Pre-dispatch photo uploaded for ${ord.order_number}.`,
+                              });
+                            } else if (res.error) {
+                              setToast({ type: 'err', text: res.error });
+                            }
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        disabled={markReady.isPending}
+                        onClick={async () => {
+                          const photoPath = readyPhotoDrafts[ord.id];
+                          if (!photoPath) {
+                            setToast({
+                              type: 'err',
+                              text: 'Upload a sealed pre-dispatch packing photo first.',
+                            });
+                            return;
+                          }
+                          const kg = Number(
+                            readyWeightDrafts[ord.id] ?? ord.total_weight_grams / 1000
+                          );
+                          try {
+                            const res = await markReady.mutateAsync({
+                              orderId: ord.id,
+                              photoPath,
+                              measuredWeightGrams: Math.round(kg * 1000),
+                            });
+                            setReadyCodes((prev) => ({
+                              ...prev,
+                              [ord.id]: res.pickup_handover_code,
+                            }));
+                            setToast({
+                              type: 'ok',
+                              text: `Order ${ord.order_number} marked Ready! Pickup Code: ${res.pickup_handover_code} (${res.offers_created} rider offer sent).`,
+                            });
+                          } catch (err) {
+                            setToast({
+                              type: 'err',
+                              text: err instanceof Error ? err.message : 'Mark ready failed.',
+                            });
+                          }
+                        }}
+                        className="rounded-md bg-brand px-3 py-1.5 font-semibold text-brand-ink hover:bg-brand-hover disabled:opacity-50"
+                      >
+                        Mark Ready &amp; Dispatch Rider
+                      </button>
+                    </div>
+                  )}
+
+                  {readyCodes[ord.id] && (
+                    <div className="mt-2 rounded-lg border border-emerald/30 bg-emerald-soft px-3 py-2 text-emerald">
+                      <strong>6-Digit Rider Pickup Handover Code:</strong>{' '}
+                      <span className="font-mono text-sm font-bold">{readyCodes[ord.id]}</span>{' '}
+                      (read this only to the assigned BesideMall rider at handover).
+                    </div>
+                  )}
                 </div>
               );
             })
