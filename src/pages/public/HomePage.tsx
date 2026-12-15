@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronDown, ShieldCheck, Star, Store } from 'lucide-react';
+import { ArrowRight, ChevronDown, Gift, ShieldCheck, Star, Store, Users } from 'lucide-react';
 import { ProductCard } from '../../components/store/ProductCard.tsx';
 import { SponsoredAdBanner } from '../../components/store/SponsoredAdBanner.tsx';
 import { Button } from '../../components/ui/Button.tsx';
@@ -57,11 +57,20 @@ const HERO_SLIDES: HeroSlide[] = [
   },
   {
     id: 'pools',
-    tabLabel: 'Pools',
-    title: 'Buy Together Bulk Pools',
-    subtitle: 'Split 25kg sacks and wholesale cartons with neighbours to unlock market-day pricing.',
-    to: '/group',
+    tabLabel: 'Rooms',
+    title: 'Private Buying Rooms & Bulk Pools',
+    subtitle: 'Create an invite-only group with live chat, split bulk sacks, and deliver to one hub or separate addresses.',
+    to: '/rooms',
     image: '/images/products/garri-beans.jpg',
+  },
+  {
+    id: 'gifts',
+    tabLabel: 'Gifts',
+    title: 'Send Food Hampers & Gift Drops',
+    subtitle: 'Surprise family, parents, or friends anywhere in Nigeria with sealed foodstuff hampers — hide or show prices.',
+    to: '/catalog?mode=gift',
+    image: '/images/products/food-gift-box.svg',
+    categorySlug: 'food-gift-boxes',
   },
 ];
 
@@ -72,8 +81,9 @@ const MARQUEE_ITEMS = [
   'Pure Red Palm Oil',
   'Farm-Gate Tomatoes & Peppers',
   'Oven-Dried Catfish',
+  'Send Food Gifts & Hampers',
+  'Private Buying Rooms',
   'Digital-Scale Verified',
-  'Buy Together Pools',
   'Lock & Pay Price Freeze',
   'Direct Bank Transfer',
 ];
@@ -250,7 +260,9 @@ export const HomePage: React.FC = () => {
 
               <p className="bm-hero-rise-delay-2 mt-5 text-base leading-relaxed text-[#D1DFDE]">
                 Hygienically sealed rice, garri, honey beans, cooking oils, and fresh produce from
-                vetted traders and farms. Split bulk sacks in Buy Together pools or lock prices with{' '}
+                vetted traders and farms. Shop solo, send surprise{' '}
+                <strong className="text-white">Food Gift Drops</strong>, buy in private{' '}
+                <strong className="text-white">Buying Rooms</strong>, or lock prices with{' '}
                 <strong className="text-white">{installmentSettings.defaultDepositPct}% down</strong>.
               </p>
 
@@ -261,12 +273,22 @@ export const HomePage: React.FC = () => {
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </Link>
-                <Link to="/group">
+                <Link to="/catalog?mode=gift">
                   <button
                     type="button"
-                    className="inline-flex h-11 items-center rounded-lg border border-white/20 bg-white/[0.06] px-5 text-sm font-medium text-white backdrop-blur-sm transition-all duration-200 hover:border-white/35 hover:bg-white/[0.12]"
+                    className="inline-flex h-11 items-center gap-2 rounded-lg border border-[#FB923C]/45 bg-[#EA580C]/15 px-4 text-sm font-medium text-[#FED7AA] backdrop-blur-sm transition-all duration-200 hover:border-[#FB923C] hover:bg-[#EA580C]/25 hover:text-white"
                   >
-                    Join Buy Together
+                    <Gift className="h-4 w-4" />
+                    <span>Send a Gift</span>
+                  </button>
+                </Link>
+                <Link to="/rooms">
+                  <button
+                    type="button"
+                    className="inline-flex h-11 items-center gap-2 rounded-lg border border-white/20 bg-white/[0.06] px-4 text-sm font-medium text-white backdrop-blur-sm transition-all duration-200 hover:border-white/35 hover:bg-white/[0.12]"
+                  >
+                    <Users className="h-4 w-4" />
+                    <span>Buying Rooms</span>
                   </button>
                 </Link>
               </div>
