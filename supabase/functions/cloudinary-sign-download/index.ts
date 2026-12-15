@@ -10,19 +10,11 @@ const ALLOWED_PRODUCTION_ORIGINS = [
   'https://www.besidemall.com',
 ];
 
-const LOCAL_DEV_ORIGINS = [
-  'http://localhost:3000',
-  'http://localhost:5173',
-  'http://127.0.0.1:4173',
-];
-
 function getCorsHeaders(origin: string | null): Record<string, string> {
   const siteUrl = (Deno.env.get('SITE_URL') ?? '').trim();
-  const allowLocal = Deno.env.get('ALLOW_LOCAL_DEV_ORIGINS') === 'true';
   const allowed = [
     ...ALLOWED_PRODUCTION_ORIGINS,
     ...(siteUrl ? [siteUrl] : []),
-    ...(allowLocal ? LOCAL_DEV_ORIGINS : []),
   ];
   const resolved = origin && allowed.includes(origin) ? origin : allowed[0];
 

@@ -6,16 +6,17 @@ interface VerifyKycRequest {
   cacOrNinRef?: string;
 }
 
-const DEFAULT_ALLOWED_ORIGINS = [
+const ALLOWED_PRODUCTION_ORIGINS = [
   'https://besidemall.com',
   'https://www.besidemall.com',
-  'http://localhost:5173',
-  'http://127.0.0.1:4173',
 ];
 
 function getCorsHeaders(origin: string | null): Record<string, string> {
-  const siteUrl = Deno.env.get('SITE_URL');
-  const allowed = siteUrl ? [...DEFAULT_ALLOWED_ORIGINS, siteUrl] : DEFAULT_ALLOWED_ORIGINS;
+  const siteUrl = (Deno.env.get('SITE_URL') ?? '').trim();
+  const allowed = [
+    ...ALLOWED_PRODUCTION_ORIGINS,
+    ...(siteUrl ? [siteUrl] : []),
+  ];
   const resolved = origin && allowed.includes(origin) ? origin : allowed[0];
 
   return {
