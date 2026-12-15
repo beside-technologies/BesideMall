@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronDown, ShieldCheck, Star, Store } from 'lucide-react';
 import { ProductCard } from '../../components/store/ProductCard.tsx';
+import { SponsoredAdBanner } from '../../components/store/SponsoredAdBanner.tsx';
 import { Button } from '../../components/ui/Button.tsx';
 import { Reveal, SpotlightCard } from '../../components/ui/MotionPrimitives.tsx';
 import { useSettings } from '../../context/SettingsContext.tsx';
@@ -148,7 +149,7 @@ const ProductSkeletonCard: React.FC = () => (
 );
 
 export const HomePage: React.FC = () => {
-  const { installmentSettings, platformSettings, adCampaigns, selectedState } = useSettings();
+  const { installmentSettings, platformSettings } = useSettings();
   const { user } = useAuth();
   const [heroSlideIdx, setHeroSlideIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
@@ -198,13 +199,6 @@ export const HomePage: React.FC = () => {
   const activeSlide = HERO_SLIDES[heroSlideIdx];
   const activeSlideImage =
     (activeSlide.categorySlug && liveCategoryCovers[activeSlide.categorySlug]) || activeSlide.image;
-
-  const activeHomeAd = adCampaigns.find(
-    (ad) =>
-      ad.status === 'active' &&
-      ad.placement === 'home_banner' &&
-      (ad.targetStates === null || ad.targetStates.includes(selectedState))
-  );
 
   return (
     <div>
@@ -422,28 +416,10 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Sponsored Promotion Spotlight (when active) */}
-      {activeHomeAd && (
-        <section className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">
-          <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-line bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:p-6">
-            <div>
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">
-                Featured Drive
-              </span>
-              <h2 className="mt-1 text-lg font-bold text-ink">{activeHomeAd.title}</h2>
-              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-ink-muted">
-                {activeHomeAd.subtitle}
-              </p>
-            </div>
-            <Link to={activeHomeAd.targetUrl}>
-              <Button size="sm">
-                <span>{activeHomeAd.ctaLabel}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
-            </Link>
-          </div>
-        </section>
-      )}
+      {/* Real Database-Backed Sponsored Home Ad Placement */}
+      <section className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">
+        <SponsoredAdBanner placement="home_banner" />
+      </section>
 
       {/* 4. LIVE FOODSTUFF GRID */}
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6">

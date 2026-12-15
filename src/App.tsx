@@ -9,21 +9,43 @@ import { OperationsProvider } from './context/OperationsContext.tsx';
 import { AdminCrmProvider } from './context/AdminCrmContext.tsx';
 import { CreditProvider } from './context/CreditContext.tsx';
 import { PublicLayout } from './layouts/PublicLayout.tsx';
-import { AppLayout } from './layouts/AppLayout.tsx';
 import { HomePage } from './pages/public/HomePage.tsx';
 import { CatalogPage } from './pages/public/CatalogPage.tsx';
-import { ProductDetailPage } from './pages/public/ProductDetailPage.tsx';
-import { GroupPoolPage } from './pages/public/GroupPoolPage.tsx';
-import { GiftClaimPage } from './pages/public/GiftClaimPage.tsx';
-import { PayForMePage } from './pages/public/PayForMePage.tsx';
-import { VendorStorePage } from './pages/public/VendorStorePage.tsx';
 import { AuthPage } from './pages/public/AuthPage.tsx';
-import { OnboardingPage } from './pages/public/OnboardingPage.tsx';
-import { CreditPage } from './pages/public/CreditPage.tsx';
-import { LegalPage } from './pages/public/LegalPage.tsx';
 import { PortalGuard } from './components/auth/PortalGuard.tsx';
-import { AccountWalletPage } from './pages/app/AccountWalletPage.tsx';
 import { ErrorBoundary } from './components/ui/ErrorBoundary.tsx';
+
+// Lazy-loaded secondary storefront pages (shrinks initial JS bundle for Nigerian mobile networks)
+const ProductDetailPage = lazy(() =>
+  import('./pages/public/ProductDetailPage.tsx').then((m) => ({ default: m.ProductDetailPage }))
+);
+const GroupPoolPage = lazy(() =>
+  import('./pages/public/GroupPoolPage.tsx').then((m) => ({ default: m.GroupPoolPage }))
+);
+const GiftClaimPage = lazy(() =>
+  import('./pages/public/GiftClaimPage.tsx').then((m) => ({ default: m.GiftClaimPage }))
+);
+const PayForMePage = lazy(() =>
+  import('./pages/public/PayForMePage.tsx').then((m) => ({ default: m.PayForMePage }))
+);
+const VendorStorePage = lazy(() =>
+  import('./pages/public/VendorStorePage.tsx').then((m) => ({ default: m.VendorStorePage }))
+);
+const OnboardingPage = lazy(() =>
+  import('./pages/public/OnboardingPage.tsx').then((m) => ({ default: m.OnboardingPage }))
+);
+const CreditPage = lazy(() =>
+  import('./pages/public/CreditPage.tsx').then((m) => ({ default: m.CreditPage }))
+);
+const LegalPage = lazy(() =>
+  import('./pages/public/LegalPage.tsx').then((m) => ({ default: m.LegalPage }))
+);
+const AppLayout = lazy(() =>
+  import('./layouts/AppLayout.tsx').then((m) => ({ default: m.AppLayout }))
+);
+const AccountWalletPage = lazy(() =>
+  import('./pages/app/AccountWalletPage.tsx').then((m) => ({ default: m.AccountWalletPage }))
+);
 
 // Lazy-loaded authenticated portals (public shoppers never download vendor/rider/admin bundles)
 const VendorPortalPage = lazy(() =>
@@ -95,77 +117,76 @@ export const App: React.FC = () => (
                 <CreditProvider>
                   <CartProvider>
                     <BrowserRouter>
-                      <Routes>
-                        {/* 1. Public Storefront & Unified Auth/Onboarding */}
-                        <Route element={<PublicLayout />}>
-                          <Route path="/" element={<HomePage />} />
-                          <Route path="/catalog" element={<CatalogPage />} />
-                          <Route path="/catalog/:slug" element={<ProductDetailPage />} />
-                          <Route path="/group" element={<GroupPoolPage />} />
-                          <Route path="/group/:poolCode" element={<GroupPoolPage />} />
-                          <Route path="/gift/:giftCode" element={<GiftClaimPage />} />
-                          <Route path="/pay-for-me/:code" element={<PayForMePage />} />
-                          <Route path="/store/:vendorSlug" element={<VendorStorePage />} />
-                          <Route path="/auth" element={<AuthPage />} />
-                          <Route path="/onboarding" element={<OnboardingPage />} />
-                          <Route path="/join" element={<OnboardingPage />} />
-                          <Route path="/finance" element={<CreditPage />} />
-                          <Route path="/credit" element={<Navigate to="/finance" replace />} />
-                          <Route path="/legal" element={<Navigate to="/legal/privacy" replace />} />
-                          <Route path="/legal/:docType" element={<LegalPage />} />
-                          <Route path="/sell" element={<Navigate to="/onboarding?role=trader" replace />} />
-                          <Route
-                            path="/vendor"
-                            element={
-                              <PortalGuard requiredPortal="vendor">
-                                <Suspense fallback={<PortalLoader />}>
+                      <Suspense fallback={<PortalLoader />}>
+                        <Routes>
+                          {/* 1. Public Storefront & Unified Auth/Onboarding */}
+                          <Route element={<PublicLayout />}>
+                            <Route path="/" element={<HomePage />} />
+                            <Route path="/catalog" element={<CatalogPage />} />
+                            <Route path="/catalog/:slug" element={<ProductDetailPage />} />
+                            <Route path="/group" element={<GroupPoolPage />} />
+                            <Route path="/group/:poolCode" element={<GroupPoolPage />} />
+                            <Route path="/gift/:giftCode" element={<GiftClaimPage />} />
+                            <Route path="/pay-for-me/:code" element={<PayForMePage />} />
+                            <Route path="/store/:vendorSlug" element={<VendorStorePage />} />
+                            <Route path="/auth" element={<AuthPage />} />
+                            <Route path="/onboarding" element={<OnboardingPage />} />
+                            <Route path="/join" element={<OnboardingPage />} />
+                            <Route path="/finance" element={<CreditPage />} />
+                            <Route path="/credit" element={<Navigate to="/finance" replace />} />
+                            <Route path="/legal" element={<Navigate to="/legal/privacy" replace />} />
+                            <Route path="/legal/:docType" element={<LegalPage />} />
+                            <Route
+                              path="/sell"
+                              element={<Navigate to="/onboarding?role=trader" replace />}
+                            />
+                            <Route
+                              path="/vendor"
+                              element={
+                                <PortalGuard requiredPortal="vendor">
                                   <VendorPortalPage />
-                                </Suspense>
-                              </PortalGuard>
-                            }
-                          />
-                          <Route
-                            path="/rider"
-                            element={
-                              <PortalGuard requiredPortal="rider">
-                                <Suspense fallback={<PortalLoader />}>
+                                </PortalGuard>
+                              }
+                            />
+                            <Route
+                              path="/rider"
+                              element={
+                                <PortalGuard requiredPortal="rider">
                                   <RiderPortalPage />
-                                </Suspense>
+                                </PortalGuard>
+                              }
+                            />
+                          </Route>
+
+                          {/* 2. Dedicated Full-Height Buyer Account Workspace */}
+                          <Route path="/account" element={<AppLayout />}>
+                            <Route index element={<AccountWalletPage />} />
+                          </Route>
+
+                          {/* 3. Dedicated Full-Height Admin Console Workspace */}
+                          <Route
+                            path="/admin"
+                            element={
+                              <PortalGuard requiredPortal="admin">
+                                <AdminLayout />
                               </PortalGuard>
                             }
-                          />
-                        </Route>
+                          >
+                            <Route index element={<AdminDashboardPage />} />
+                            <Route path="moderation" element={<AdminModerationPage />} />
+                            <Route path="crm" element={<AdminCrmPage />} />
+                            <Route path="messages" element={<AdminMessagesPage />} />
+                            <Route path="marketing" element={<AdminMarketingPage />} />
+                            <Route path="credit" element={<AdminCreditPage />} />
+                            <Route path="payments" element={<AdminPaymentsPage />} />
+                            <Route path="logistics" element={<AdminLogisticsPage />} />
+                            <Route path="settings" element={<AdminSettingsPage />} />
+                            <Route path="security" element={<AdminSecurityPage />} />
+                          </Route>
 
-                        {/* 2. Dedicated Full-Height Buyer Account Workspace */}
-                        <Route path="/account" element={<AppLayout />}>
-                          <Route index element={<AccountWalletPage />} />
-                        </Route>
-
-                        {/* 3. Dedicated Full-Height Admin Console Workspace */}
-                        <Route
-                          path="/admin"
-                          element={
-                            <PortalGuard requiredPortal="admin">
-                              <Suspense fallback={<PortalLoader />}>
-                                <AdminLayout />
-                              </Suspense>
-                            </PortalGuard>
-                          }
-                        >
-                          <Route index element={<AdminDashboardPage />} />
-                          <Route path="moderation" element={<AdminModerationPage />} />
-                          <Route path="crm" element={<AdminCrmPage />} />
-                          <Route path="messages" element={<AdminMessagesPage />} />
-                          <Route path="marketing" element={<AdminMarketingPage />} />
-                          <Route path="credit" element={<AdminCreditPage />} />
-                          <Route path="payments" element={<AdminPaymentsPage />} />
-                          <Route path="logistics" element={<AdminLogisticsPage />} />
-                          <Route path="settings" element={<AdminSettingsPage />} />
-                          <Route path="security" element={<AdminSecurityPage />} />
-                        </Route>
-
-                        <Route path="*" element={<Navigate to="/" replace />} />
-                      </Routes>
+                          <Route path="*" element={<Navigate to="/" replace />} />
+                        </Routes>
+                      </Suspense>
                     </BrowserRouter>
                   </CartProvider>
                 </CreditProvider>

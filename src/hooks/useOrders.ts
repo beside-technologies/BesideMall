@@ -217,6 +217,7 @@ export function useCreateCheckoutSession() {
 
   return useMutation({
     mutationFn: async (input: {
+      idempotencyKey?: string;
       items: CheckoutSessionItemInput[];
       paymentProvider: PaymentMethodOption;
       deliveryZoneCode: string;
@@ -228,7 +229,8 @@ export function useCreateCheckoutSession() {
     }) => {
       if (!isSupabaseConfigured || !supabase) throw new Error('Supabase is not configured');
 
-      const { data, error } = await supabase.rpc('create_checkout_session_orders', {
+      const { data, error } = await supabase.rpc('create_checkout_session_orders_idempotent', {
+        p_idempotency_key: input.idempotencyKey ?? null,
         p_items: input.items,
         p_payment_provider: input.paymentProvider,
         p_delivery_zone_code: input.deliveryZoneCode,

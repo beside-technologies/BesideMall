@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { ProductCard } from '../../components/store/ProductCard.tsx';
+import { SponsoredAdBanner } from '../../components/store/SponsoredAdBanner.tsx';
 import { useSettings } from '../../context/SettingsContext.tsx';
 import {
   useCatalogCategories,
@@ -84,6 +85,7 @@ export const CatalogPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
+      <SponsoredAdBanner placement="category_top" className="mb-6" />
       <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
           <h1 className="text-2xl font-bold text-ink md:text-3xl">Foodstuff Aisle</h1>

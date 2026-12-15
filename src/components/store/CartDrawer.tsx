@@ -92,6 +92,31 @@ export const CartDrawer: React.FC = () => {
   const submitProof = useSubmitBankTransferProof();
   const validatePromo = useValidatePromo();
   const applyPromo = useApplyPromoToSession();
+  const [checkoutIdempotencyKey, setCheckoutIdempotencyKey] = useState<string>(() =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? `chk_${crypto.randomUUID()}`
+      : `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+  );
+
+  // Reset idempotency key whenever cart contents change so a fresh order gets a fresh key
+  const cartFingerprint = items.map((i) => `${i.key}:${i.qty}`).join('|');
+  useEffect(() => {
+    setCheckoutIdempotencyKey(
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `chk_${crypto.randomUUID()}`
+        : `chk_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+    );
+  }, [cartFingerprint]);
+
+  // Accessible Escape key close handler (Guide 4.1)
+  useEffect(() => {
+    if (!isDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isDrawerOpen, setDrawerOpen]);
 
   const [promoInput, setPromoInput] = useState('');
   const [appliedPromo, setAppliedPromo] = useState<ValidatedPromoResult | null>(null);
@@ -282,6 +307,7 @@ export const CartDrawer: React.FC = () => {
 
     try {
       const session = await createSession.mutateAsync({
+        idempotencyKey: checkoutIdempotencyKey,
         items: items.map((i) => ({
           variant_id: i.variantId,
           qty: i.qty,
@@ -388,7 +414,12 @@ export const CartDrawer: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={activeSession ? 'Complete Payment' : 'Your Basket'}
+      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]"
+    >
       <div className="flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-line px-5 py-4">

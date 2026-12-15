@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Plus } from 'lucide-react';
+import { CheckCircle2, ImagePlus, Plus } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext.tsx';
+import { uploadBesideMallFile } from '../../lib/storage.ts';
 import {
   getEnabledPaymentMethods,
   type PaymentMethodOption,
@@ -12,6 +13,11 @@ import {
   useAdminTogglePromo,
   useAdminUpsertPromo,
 } from '../../hooks/useGrowth.ts';
+import {
+  useAdminAds,
+  useAdminSetAdStatus,
+  useAdminUpsertAd,
+} from '../../hooks/useCommerceFlows.ts';
 
 type AdminTab = 'policies' | 'promos' | 'price_reviews' | 'ads';
 
@@ -21,20 +27,20 @@ export const AdminSettingsPage: React.FC = () => {
     platformSettings,
     bankAccounts,
     priceChangeRequests,
-    adCampaigns,
     updateInstallmentSettings,
     updatePlatformSettings,
     saveBankAccount,
     toggleBankAccount,
     reviewPriceChangeRequest,
-    createAdCampaign,
-    updateAdStatus,
   } = useSettings();
 
   const [activeTab, setActiveTab] = useState<AdminTab>('policies');
   const { data: promoCodes = [] } = useAdminPromoCodes();
   const upsertPromo = useAdminUpsertPromo();
   const togglePromo = useAdminTogglePromo();
+  const { data: liveAds = [] } = useAdminAds();
+  const upsertAd = useAdminUpsertAd();
+  const setAdStatusMutation = useAdminSetAdStatus();
   const [promoCode, setPromoCode] = useState('');
   const [promoDesc, setPromoDesc] = useState('');
   const [promoType, setPromoType] = useState<'flat_kobo' | 'percent'>('flat_kobo');
@@ -57,10 +63,14 @@ export const AdminSettingsPage: React.FC = () => {
   const [accountName, setAccountName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
 
-  // New Ad Campaign draft
+  // New Ad Campaign draft (persisted in Supabase ad_campaigns)
   const [adTitle, setAdTitle] = useState('');
   const [adSubtitle, setAdSubtitle] = useState('');
   const [adCta, setAdCta] = useState('Shop Offer');
+  const [adTargetUrl, setAdTargetUrl] = useState('/catalog');
+  const [adMediaUrl, setAdMediaUrl] = useState<string | null>(null);
+  const [adDurationDays, setAdDurationDays] = useState('14');
+  const [uploadingAdBanner, setUploadingAdBanner] = useState(false);
   const [adPlacement, setAdPlacement] = useState<'home_banner' | 'category_top' | 'search_boost'>(
     'home_banner'
   );
@@ -125,22 +135,43 @@ export const AdminSettingsPage: React.FC = () => {
     setSavedToast('Corporate bank account saved live in database.');
   };
 
-  const handleCreateAd = (e: React.FormEvent) => {
+  const handleAdBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingAdBanner(true);
+    const res = await uploadBesideMallFile('product-media', 'ad-banners', file);
+    setUploadingAdBanner(false);
+    if (res.ok && res.path) {
+      setAdMediaUrl(res.path);
+    } else {
+      setSavedToast(res.error || 'Could not upload ad banner image.');
+    }
+    e.target.value = '';
+  };
+
+  const handleCreateAd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adTitle.trim()) return;
-    createAdCampaign({
-      placement: adPlacement,
-      title: adTitle.trim(),
-      subtitle: adSubtitle.trim() || 'Featured promotion from verified BesideMall suppliers.',
-      ctaLabel: adCta.trim() || 'Shop Offer',
-      targetUrl: '/catalog',
-      targetStates: adTargetState === 'ALL' ? null : [adTargetState],
-      feeKobo: 2_500_000,
-      status: 'active',
-    });
-    setAdTitle('');
-    setAdSubtitle('');
-    setSavedToast('Ad campaign published live.');
+    try {
+      await upsertAd.mutateAsync({
+        placement: adPlacement,
+        title: adTitle.trim(),
+        subtitle: adSubtitle.trim() || 'Featured promotion from verified BesideMall suppliers.',
+        ctaLabel: adCta.trim() || 'Shop Offer',
+        targetUrl: adTargetUrl.trim() || '/catalog',
+        mediaUrl: adMediaUrl,
+        targetStates: adTargetState === 'ALL' ? null : [adTargetState],
+        feeKobo: 0,
+        status: 'active',
+        durationDays: Math.max(1, Number(adDurationDays) || 14),
+      });
+      setAdTitle('');
+      setAdSubtitle('');
+      setAdMediaUrl(null);
+      setSavedToast('Ad campaign persisted live in database.');
+    } catch (err) {
+      setSavedToast(err instanceof Error ? err.message : 'Unable to publish ad campaign.');
+    }
   };
 
   return (
@@ -975,54 +1006,118 @@ export const AdminSettingsPage: React.FC = () => {
                   ))}
                 </select>
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={adCta}
+                  onChange={(e) => setAdCta(e.target.value)}
+                  placeholder="Button label (e.g. Shop Offer)"
+                  className="rounded-lg border border-line bg-bg px-3 py-2 text-ink"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={adDurationDays}
+                  onChange={(e) => setAdDurationDays(e.target.value)}
+                  placeholder="Duration (days)"
+                  className="tabular-naira rounded-lg border border-line bg-bg px-3 py-2 text-ink"
+                />
+              </div>
               <input
                 type="text"
-                value={adCta}
-                onChange={(e) => setAdCta(e.target.value)}
-                placeholder="Button label (e.g. Browse Open Pools)"
+                value={adTargetUrl}
+                onChange={(e) => setAdTargetUrl(e.target.value)}
+                placeholder="Destination URL (e.g. /catalog?category=oils-condiments or /store/slug)"
                 className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-ink"
               />
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-line-strong bg-bg p-2.5">
+                <span className="truncate text-[11px] text-ink-muted">
+                  {adMediaUrl ? 'Banner image attached' : 'Optional banner photo (JPG/PNG/WebP)'}
+                </span>
+                <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-line bg-surface px-2.5 py-1 font-semibold text-ink hover:border-brand">
+                  <ImagePlus className="h-3.5 w-3.5 text-brand" />
+                  <span>{uploadingAdBanner ? 'Uploading...' : 'Upload Image'}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => void handleAdBannerUpload(e)}
+                    className="hidden"
+                  />
+                </label>
+              </div>
               <button
                 type="submit"
-                className="w-full rounded-brand bg-brand px-4 py-2.5 font-semibold text-brand-ink hover:bg-brand-hover"
+                disabled={upsertAd.isPending || uploadingAdBanner}
+                className="w-full rounded-brand bg-brand px-4 py-2.5 font-semibold text-brand-ink hover:bg-brand-hover disabled:opacity-60"
               >
-                Publish Ad Campaign
+                {upsertAd.isPending ? 'Publishing...' : 'Publish Live Ad Campaign'}
               </button>
             </form>
           </div>
 
           <div className="rounded-xl border border-line bg-surface p-5 lg:col-span-7">
-            <h2 className="text-base font-bold text-ink">Active &amp; Scheduled Campaigns</h2>
+            <h2 className="text-base font-bold text-ink">
+              Live &amp; Scheduled Campaigns ({liveAds.length})
+            </h2>
             <div className="mt-4 space-y-3">
-              {adCampaigns.map((ad) => (
-                <div
-                  key={ad.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-bg p-4 text-xs"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-ink">{ad.title}</p>
-                    <p className="mt-0.5 text-ink-muted">{ad.subtitle}</p>
-                    <p className="mt-1 text-[11px] text-ink-muted">
-                      Placement: {ad.placement} | States:{' '}
-                      {ad.targetStates ? ad.targetStates.join(', ') : 'Nationwide'}
-                    </p>
+              {liveAds.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-line bg-bg p-6 text-center text-xs text-ink-muted">
+                  No persisted ad campaigns yet. Create one on the left to display live banners on
+                  the Home page or Foodstuff Aisle.
+                </p>
+              ) : (
+                liveAds.map((ad) => (
+                  <div
+                    key={ad.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-bg p-4 text-xs"
+                  >
+                    <div className="flex items-center gap-3">
+                      {ad.media_url && (
+                        <img
+                          src={ad.media_url}
+                          alt={ad.title}
+                          className="h-12 w-16 rounded-lg border border-line object-cover"
+                        />
+                      )}
+                      <div>
+                        <p className="text-sm font-semibold text-ink">{ad.title}</p>
+                        <p className="mt-0.5 text-ink-muted">{ad.subtitle}</p>
+                        <p className="mt-1 text-[11px] text-ink-muted">
+                          Placement: <strong>{ad.placement}</strong> | States:{' '}
+                          {ad.target_states ? ad.target_states.join(', ') : 'Nationwide'} | Views:{' '}
+                          <strong className="tabular-naira">{ad.impressions_count ?? 0}</strong> |
+                          Clicks:{' '}
+                          <strong className="tabular-naira">{ad.clicks_count ?? 0}</strong>
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-md bg-surface-soft px-2.5 py-1 text-[11px] font-semibold uppercase text-ink">
+                        {ad.status}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await setAdStatusMutation.mutateAsync({
+                              adId: ad.id,
+                              status: ad.status === 'active' ? 'paused' : 'active',
+                            });
+                          } catch (err) {
+                            setSavedToast(
+                              err instanceof Error ? err.message : 'Unable to update ad status.'
+                            );
+                          }
+                        }}
+                        className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-soft"
+                      >
+                        {ad.status === 'active' ? 'Pause' : 'Activate'}
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-md bg-surface-soft px-2.5 py-1 text-[11px] font-semibold uppercase text-ink">
-                      {ad.status}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateAdStatus(ad.id, ad.status === 'active' ? 'paused' : 'active')
-                      }
-                      className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-soft"
-                    >
-                      {ad.status === 'active' ? 'Pause' : 'Activate'}
-                    </button>
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>
