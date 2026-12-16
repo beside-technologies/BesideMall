@@ -292,9 +292,15 @@ const INITIAL_DISPUTES: OrderDisputeItem[] = [
 
 export const OperationsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { platformSettings } = useSettings();
-  const [opsOrders, setOpsOrders] = useState<OpsOrder[]>(INITIAL_OPS_ORDERS);
-  const [handoffMessages, setHandoffMessages] = useState<HandoffMessage[]>(INITIAL_MESSAGES);
-  const [riders, setRiders] = useState<RiderProfileSummary[]>(INITIAL_RIDERS);
+  const [opsOrders, setOpsOrders] = useState<OpsOrder[]>(
+    isSupabaseConfigured ? [] : INITIAL_OPS_ORDERS
+  );
+  const [handoffMessages, setHandoffMessages] = useState<HandoffMessage[]>(
+    isSupabaseConfigured ? [] : INITIAL_MESSAGES
+  );
+  const [riders, setRiders] = useState<RiderProfileSummary[]>(
+    isSupabaseConfigured ? [] : INITIAL_RIDERS
+  );
   const [riderQueries, setRiderQueries] = useState<RiderQueryItem[]>(
     isSupabaseConfigured ? [] : INITIAL_QUERIES
   );
