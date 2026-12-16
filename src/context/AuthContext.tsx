@@ -205,10 +205,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       token: token.trim(),
       type: 'email',
     });
+    if (!error) {
+      try {
+        localStorage.removeItem('besidemall_admin_last_active_at');
+        sessionStorage.removeItem('besidemall_admin_last_active_at');
+      } catch {
+        // Ignore storage errors
+      }
+    }
     return error ? error.message : null;
   };
 
   const signOut = async () => {
+    try {
+      localStorage.removeItem('besidemall_admin_last_active_at');
+      sessionStorage.removeItem('besidemall_admin_last_active_at');
+    } catch {
+      // Ignore storage errors
+    }
     if (supabase) await supabase.auth.signOut();
     setProfile(null);
     setPortalAccess(EMPTY_PORTAL_ACCESS);

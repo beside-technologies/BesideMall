@@ -49,62 +49,107 @@ export const AdminLayout: React.FC = () => {
   const idleTimeoutMs = idleTimeoutMins * 60 * 1000;
   const lockOnPortalLeave = platformSettings.adminLockOnPortalLeave !== false;
 
+  const readLastActiveTs = (): number | null => {
+    try {
+      const raw =
+        localStorage.getItem(ADMIN_LAST_ACTIVE_KEY) ??
+        sessionStorage.getItem(ADMIN_LAST_ACTIVE_KEY);
+      if (!raw) return null;
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sessionLocked, setSessionLocked] = useState(() => {
     if (!lockOnPortalLeave) return false;
-    try {
-      const raw = sessionStorage.getItem(ADMIN_LAST_ACTIVE_KEY);
-      if (!raw) return false;
-      const lastTs = Number(raw);
-      return Number.isFinite(lastTs) && Date.now() - lastTs >= idleTimeoutMs;
-    } catch {
-      return false;
-    }
+    const lastTs = readLastActiveTs();
+    return lastTs !== null && Date.now() - lastTs >= idleTimeoutMs;
   });
   const timerRef = useRef<number | null>(null);
+  const lockedRef = useRef<boolean>(sessionLocked);
+  lockedRef.current = sessionLocked;
 
   useEffect(() => {
+    const triggerLock = () => {
+      if (lockedRef.current) return;
+      lockedRef.current = true;
+      setSessionLocked(true);
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      void signOut();
+    };
+
+    const isExpiredNow = (): boolean => {
+      const lastTs = readLastActiveTs();
+      return lastTs !== null && Date.now() - lastTs >= idleTimeoutMs;
+    };
+
     // Check immediately on mount / policy change if admin was away longer than timeout
-    if (lockOnPortalLeave) {
-      try {
-        const raw = sessionStorage.getItem(ADMIN_LAST_ACTIVE_KEY);
-        if (raw) {
-          const lastTs = Number(raw);
-          if (Number.isFinite(lastTs) && Date.now() - lastTs >= idleTimeoutMs) {
-            setSessionLocked(true);
-            return;
-          }
-        }
-      } catch {
-        // Ignore storage errors
-      }
+    if (lockOnPortalLeave && isExpiredNow()) {
+      triggerLock();
+      return;
     }
 
     const markActive = () => {
       try {
-        sessionStorage.setItem(ADMIN_LAST_ACTIVE_KEY, String(Date.now()));
+        localStorage.setItem(ADMIN_LAST_ACTIVE_KEY, String(Date.now()));
       } catch {
         // Ignore storage errors
       }
     };
 
-    const resetTimer = () => {
-      markActive();
+    const scheduleTimer = () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => {
-        setSessionLocked(true);
+        if (isExpiredNow()) {
+          triggerLock();
+        } else {
+          scheduleTimer();
+        }
       }, idleTimeoutMs);
     };
 
+    const handleUserActivity = () => {
+      if (lockedRef.current) return;
+      // CRITICAL: Check expiration BEFORE overwriting the timestamp (prevents mousemove on tab return from resetting an expired session)
+      if (isExpiredNow()) {
+        triggerLock();
+        return;
+      }
+      markActive();
+      scheduleTimer();
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible' && isExpiredNow()) {
+        triggerLock();
+      }
+    };
+
     const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'] as const;
-    events.forEach((evt) => window.addEventListener(evt, resetTimer, { passive: true }));
-    resetTimer();
+    events.forEach((evt) => window.addEventListener(evt, handleUserActivity, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+
+    const heartbeat = window.setInterval(() => {
+      if (isExpiredNow()) {
+        triggerLock();
+      }
+    }, 15_000);
+
+    markActive();
+    scheduleTimer();
 
     return () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
-      events.forEach((evt) => window.removeEventListener(evt, resetTimer));
+      window.clearInterval(heartbeat);
+      events.forEach((evt) => window.removeEventListener(evt, handleUserActivity));
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
     };
-  }, [idleTimeoutMs, lockOnPortalLeave]);
+  }, [idleTimeoutMs, lockOnPortalLeave, signOut]);
 
   const openThreadsCount = supportThreads.filter((t) => t.status !== 'resolved').length;
   const pendingCreditCount = creditApps.filter((a) =>
@@ -123,6 +168,7 @@ export const AdminLayout: React.FC = () => {
 
   const handleSignOut = async () => {
     try {
+      localStorage.removeItem(ADMIN_LAST_ACTIVE_KEY);
       sessionStorage.removeItem(ADMIN_LAST_ACTIVE_KEY);
     } catch {
       // Ignore storage errors
