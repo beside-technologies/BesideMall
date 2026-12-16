@@ -69,16 +69,16 @@ export const AdminLayout: React.FC = () => {
     return lastTs !== null && Date.now() - lastTs >= idleTimeoutMs;
   });
   const timerRef = useRef<number | null>(null);
-  const lockedRef = useRef<boolean>(sessionLocked);
-  lockedRef.current = sessionLocked;
+  const signedOutOnLockRef = useRef<boolean>(false);
 
   useEffect(() => {
     const triggerLock = () => {
-      if (lockedRef.current) return;
-      lockedRef.current = true;
       setSessionLocked(true);
       if (timerRef.current) window.clearTimeout(timerRef.current);
-      void signOut();
+      if (!signedOutOnLockRef.current) {
+        signedOutOnLockRef.current = true;
+        void signOut();
+      }
     };
 
     const isExpiredNow = (): boolean => {
@@ -102,18 +102,20 @@ export const AdminLayout: React.FC = () => {
 
     const scheduleTimer = () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
+      const lastTs = readLastActiveTs() ?? Date.now();
+      const remaining = Math.max(1000, idleTimeoutMs - (Date.now() - lastTs));
       timerRef.current = window.setTimeout(() => {
         if (isExpiredNow()) {
           triggerLock();
         } else {
           scheduleTimer();
         }
-      }, idleTimeoutMs);
+      }, remaining);
     };
 
     const handleUserActivity = () => {
-      if (lockedRef.current) return;
-      // CRITICAL: Check expiration BEFORE overwriting the timestamp (prevents mousemove on tab return from resetting an expired session)
+      if (signedOutOnLockRef.current) return;
+      // Check expiration BEFORE overwriting the timestamp
       if (isExpiredNow()) {
         triggerLock();
         return;
@@ -137,9 +139,12 @@ export const AdminLayout: React.FC = () => {
       if (isExpiredNow()) {
         triggerLock();
       }
-    }, 15_000);
+    }, 10_000);
 
-    markActive();
+    // Only initialize timestamp if none exists yet (do not reset an existing countdown on re-render)
+    if (readLastActiveTs() === null) {
+      markActive();
+    }
     scheduleTimer();
 
     return () => {

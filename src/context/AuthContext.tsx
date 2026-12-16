@@ -216,7 +216,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return error ? error.message : null;
   };
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     try {
       localStorage.removeItem('besidemall_admin_last_active_at');
       sessionStorage.removeItem('besidemall_admin_last_active_at');
@@ -226,7 +226,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (supabase) await supabase.auth.signOut();
     setProfile(null);
     setPortalAccess(EMPTY_PORTAL_ACCESS);
-  };
+  }, []);
 
   const user = session?.user ?? null;
   const skipOnboarding =
