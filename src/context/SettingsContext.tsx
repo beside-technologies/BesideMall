@@ -123,6 +123,14 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             d.referral_reward_kobo !== undefined
               ? Number(d.referral_reward_kobo)
               : prev.referralRewardKobo,
+          adminIdleTimeoutMins:
+            typeof d.extra_config?.admin_idle_timeout_mins === 'number'
+              ? Math.max(5, Math.min(240, Number(d.extra_config.admin_idle_timeout_mins)))
+              : prev.adminIdleTimeoutMins,
+          adminLockOnPortalLeave:
+            typeof d.extra_config?.admin_lock_on_portal_leave === 'boolean'
+              ? Boolean(d.extra_config.admin_lock_on_portal_leave)
+              : prev.adminLockOnPortalLeave,
         }));
       }
 
@@ -243,6 +251,10 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           default_payment_method: next.defaultPaymentMethod,
           referral_program_enabled: next.referralProgramEnabled,
           referral_reward_kobo: next.referralRewardKobo,
+          extra_config: {
+            admin_idle_timeout_mins: Math.max(5, Math.min(240, Math.round(next.adminIdleTimeoutMins || 30))),
+            admin_lock_on_portal_leave: Boolean(next.adminLockOnPortalLeave),
+          },
         })
         .eq('id', 1);
       if (error) return { ok: false, error: error.message };

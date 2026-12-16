@@ -44,6 +44,8 @@ export interface PlatformSettings {
   defaultPaymentMethod: PaymentMethodOption;
   referralProgramEnabled: boolean;
   referralRewardKobo: number;
+  adminIdleTimeoutMins: number;
+  adminLockOnPortalLeave: boolean;
 }
 
 export function getEnabledPaymentMethods(settings: PlatformSettings): {
@@ -167,6 +169,8 @@ export const INITIAL_PLATFORM_SETTINGS: PlatformSettings = {
   defaultPaymentMethod: 'bank_transfer',
   referralProgramEnabled: false,
   referralRewardKobo: 100_000,
+  adminIdleTimeoutMins: 30,
+  adminLockOnPortalLeave: true,
 };
 
 export const INITIAL_PRICE_REQUESTS: PriceChangeRequest[] = [

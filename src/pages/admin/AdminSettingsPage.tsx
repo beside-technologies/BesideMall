@@ -589,6 +589,60 @@ export const AdminSettingsPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Admin Session & Auto-Lock Policy */}
+            <div className="rounded-xl border border-line bg-surface p-5">
+              <div>
+                <h2 className="text-base font-bold text-ink">
+                  Admin Session Timeout &amp; Auto-Lock (Owner-Controlled)
+                </h2>
+                <p className="mt-1 text-xs text-ink-muted">
+                  Controls how long staff remain signed in to the Admin Console without activity or
+                  after leaving the admin portal.
+                </p>
+              </div>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <label className="block text-xs">
+                  <span className="font-semibold text-ink">Admin Lock Timeout (Minutes)</span>
+                  <input
+                    type="number"
+                    min={5}
+                    max={240}
+                    value={platDraft.adminIdleTimeoutMins}
+                    onChange={(e) =>
+                      setPlatDraft({
+                        ...platDraft,
+                        adminIdleTimeoutMins: Math.max(5, Math.min(240, Number(e.target.value) || 30)),
+                      })
+                    }
+                    className="font-mono-tabular mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs font-semibold text-ink"
+                  />
+                  <span className="mt-1 block text-[11px] text-ink-muted">
+                    Allowed range: 5 to 240 minutes (default: 30 mins).
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-bg p-3 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={platDraft.adminLockOnPortalLeave}
+                    onChange={(e) =>
+                      setPlatDraft({ ...platDraft, adminLockOnPortalLeave: e.target.checked })
+                    }
+                    className="mt-0.5 accent-brand"
+                  />
+                  <span>
+                    <strong className="block text-ink">
+                      Lock Admin Console if away for timeout duration
+                    </strong>
+                    <span className="text-ink-muted">
+                      When enabled, leaving /admin for more than {platDraft.adminIdleTimeoutMins} mins
+                      (even while browsing the storefront) locks the Admin Console on return.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
             {/* Owner Referral Program Toggle */}
             <div className="rounded-xl border border-line bg-surface p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">

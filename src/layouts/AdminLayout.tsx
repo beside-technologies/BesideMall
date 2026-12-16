@@ -28,7 +28,7 @@ import { useCredit } from '../context/CreditContext.tsx';
 import { useOperations } from '../context/OperationsContext.tsx';
 import { useSettings } from '../context/SettingsContext.tsx';
 
-const ADMIN_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+const ADMIN_LAST_ACTIVE_KEY = 'besidemall_admin_last_active_at';
 
 const navItemClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
@@ -42,19 +42,58 @@ export const AdminLayout: React.FC = () => {
   const { supportThreads } = useAdminCrm();
   const { applications: creditApps } = useCredit();
   const { riderQueries, disputes } = useOperations();
-  const { priceChangeRequests } = useSettings();
+  const { priceChangeRequests, platformSettings } = useSettings();
   const navigate = useNavigate();
 
+  const idleTimeoutMins = Math.max(5, Math.min(240, platformSettings.adminIdleTimeoutMins || 30));
+  const idleTimeoutMs = idleTimeoutMins * 60 * 1000;
+  const lockOnPortalLeave = platformSettings.adminLockOnPortalLeave !== false;
+
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [sessionLocked, setSessionLocked] = useState(false);
+  const [sessionLocked, setSessionLocked] = useState(() => {
+    if (!lockOnPortalLeave) return false;
+    try {
+      const raw = sessionStorage.getItem(ADMIN_LAST_ACTIVE_KEY);
+      if (!raw) return false;
+      const lastTs = Number(raw);
+      return Number.isFinite(lastTs) && Date.now() - lastTs >= idleTimeoutMs;
+    } catch {
+      return false;
+    }
+  });
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    // Check immediately on mount / policy change if admin was away longer than timeout
+    if (lockOnPortalLeave) {
+      try {
+        const raw = sessionStorage.getItem(ADMIN_LAST_ACTIVE_KEY);
+        if (raw) {
+          const lastTs = Number(raw);
+          if (Number.isFinite(lastTs) && Date.now() - lastTs >= idleTimeoutMs) {
+            setSessionLocked(true);
+            return;
+          }
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const markActive = () => {
+      try {
+        sessionStorage.setItem(ADMIN_LAST_ACTIVE_KEY, String(Date.now()));
+      } catch {
+        // Ignore storage errors
+      }
+    };
+
     const resetTimer = () => {
+      markActive();
       if (timerRef.current) window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => {
         setSessionLocked(true);
-      }, ADMIN_IDLE_TIMEOUT_MS);
+      }, idleTimeoutMs);
     };
 
     const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'] as const;
@@ -65,7 +104,7 @@ export const AdminLayout: React.FC = () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
       events.forEach((evt) => window.removeEventListener(evt, resetTimer));
     };
-  }, []);
+  }, [idleTimeoutMs, lockOnPortalLeave]);
 
   const openThreadsCount = supportThreads.filter((t) => t.status !== 'resolved').length;
   const pendingCreditCount = creditApps.filter((a) =>
@@ -83,6 +122,11 @@ export const AdminLayout: React.FC = () => {
     'Operations Staff';
 
   const handleSignOut = async () => {
+    try {
+      sessionStorage.removeItem(ADMIN_LAST_ACTIVE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     await signOut();
     navigate('/');
   };
@@ -96,7 +140,8 @@ export const AdminLayout: React.FC = () => {
           </div>
           <h1 className="mt-4 text-xl font-bold text-ink">Admin Session Locked</h1>
           <p className="mt-2 text-sm text-ink-muted">
-            Admin consoles automatically lock after 30 minutes of inactivity. Sign in again to
+            Admin consoles automatically lock after {idleTimeoutMins} minutes of inactivity
+            {lockOnPortalLeave ? ' or time away from the Admin Portal' : ''}. Sign in again to
             resume operations.
           </p>
           <div className="mt-6 flex justify-center">
