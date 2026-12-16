@@ -15,6 +15,7 @@ import { CatalogPage } from './pages/public/CatalogPage.tsx';
 import { AuthPage } from './pages/public/AuthPage.tsx';
 import { PortalGuard } from './components/auth/PortalGuard.tsx';
 import { ErrorBoundary } from './components/ui/ErrorBoundary.tsx';
+import { CookieConsentBanner } from './components/ui/CookieConsentBanner.tsx';
 
 // Lazy-loaded secondary storefront pages (shrinks initial JS bundle for Nigerian mobile networks)
 const ProductDetailPage = lazy(() =>
@@ -194,6 +195,7 @@ export const App: React.FC = () => (
                           <Route path="*" element={<Navigate to="/" replace />} />
                         </Routes>
                       </Suspense>
+                      <CookieConsentBanner />
                     </BrowserRouter>
                     </ActiveBuyingRoomProvider>
                   </CartProvider>

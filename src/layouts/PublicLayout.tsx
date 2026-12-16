@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../components/ui/BrandLogo.tsx';
+import { openCookiePreferences } from '../components/ui/CookieConsentBanner.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { ThemeSwitcher } from '../components/ui/ThemeSwitcher.tsx';
 import { OfflineBanner } from '../components/ui/OfflineBanner.tsx';
@@ -544,6 +545,15 @@ export const PublicLayout: React.FC = () => {
                 <Link to="/legal/escrow-returns" className="hover:text-ink">
                   Escrow, Weighing &amp; Returns
                 </Link>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={openCookiePreferences}
+                  className="hover:text-ink"
+                >
+                  Cookie Preferences
+                </button>
               </li>
             </ul>
           </div>
