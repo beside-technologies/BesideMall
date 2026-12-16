@@ -29,6 +29,7 @@ import {
 } from '../../lib/address.ts';
 import { uploadBesideMallFile } from '../../lib/storage.ts';
 import { BusinessKycCard } from '../../components/account/BusinessKycCard.tsx';
+import { ClientSupportDesk } from '../../components/account/ClientSupportDesk.tsx';
 import { useSettings } from '../../context/SettingsContext.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useCart } from '../../context/CartContext.tsx';
@@ -315,6 +316,12 @@ export const AccountWalletPage: React.FC = () => {
                 Rider Portal
               </Link>
             )}
+            <a
+              href="#support"
+              className="inline-flex items-center gap-1.5 rounded-brand border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink hover:border-brand"
+            >
+              Help &amp; Support
+            </a>
             <button
               type="button"
               onClick={() => void signOut()}
@@ -969,6 +976,8 @@ export const AccountWalletPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      <ClientSupportDesk />
     </div>
   );
 };

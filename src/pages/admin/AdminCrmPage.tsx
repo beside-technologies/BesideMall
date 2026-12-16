@@ -2,9 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
+  ExternalLink,
   MessageSquare,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Store,
   Truck,
@@ -20,6 +24,8 @@ import { useOperations } from '../../context/OperationsContext.tsx';
 import { useSettings } from '../../context/SettingsContext.tsx';
 import { resolveEffectiveCommissionPct } from '../../lib/settings.ts';
 import { formatNairaFromKobo } from '../../lib/money.ts';
+import { isSupabaseConfigured } from '../../lib/supabase.ts';
+import { useAdminCrmClients } from '../../hooks/useLiveCrmSupport.ts';
 
 type CrmTab = 'clients' | 'vendors' | 'riders' | 'applications';
 
@@ -54,6 +60,32 @@ export const AdminCrmPage: React.FC = () => {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [tierFilter, setTierFilter] = useState<'all' | ClientTrustTier>('all');
+  const [accountTypeFilter, setAccountTypeFilter] = useState<string>('all');
+  const [kycFilter, setKycFilter] = useState<string>('all');
+  const [clientPage, setClientPage] = useState<number>(1);
+  const CLIENT_PAGE_SIZE = 25;
+
+  const {
+    data: liveClientsPage,
+    isLoading: loadingLiveClients,
+    isFetching: fetchingLiveClients,
+    error: liveClientsError,
+  } = useAdminCrmClients({
+    query: searchTerm,
+    accountType: accountTypeFilter,
+    kycStatus: kycFilter,
+    page: clientPage,
+    pageSize: CLIENT_PAGE_SIZE,
+    enabled: isSupabaseConfigured && activeTab === 'clients',
+  });
+
+  useEffect(() => {
+    setClientPage(1);
+  }, [searchTerm, accountTypeFilter, kycFilter]);
+
+  const liveTotalClients = liveClientsPage?.total_count ?? 0;
+  const liveClientRows = liveClientsPage?.rows ?? [];
+  const totalClientPages = Math.max(1, Math.ceil(liveTotalClients / CLIENT_PAGE_SIZE));
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [appCommissions, setAppCommissions] = useState<Record<string, string>>({});
   const [vendorCommissionDrafts, setVendorCommissionDrafts] = useState<Record<string, string>>({});
@@ -148,7 +180,7 @@ export const AdminCrmPage: React.FC = () => {
             }`}
           >
             <Users className="h-3.5 w-3.5" />
-            Clients ({clients.length})
+            Clients ({isSupabaseConfigured ? liveTotalClients : clients.length})
           </button>
           <button
             type="button"
@@ -194,7 +226,34 @@ export const AdminCrmPage: React.FC = () => {
             />
           </div>
 
-          {activeTab === 'clients' && (
+          {activeTab === 'clients' && isSupabaseConfigured ? (
+            <>
+              <select
+                aria-label="Filter clients by account type"
+                value={accountTypeFilter}
+                onChange={(e) => setAccountTypeFilter(e.target.value)}
+                className="rounded-xl border border-line bg-bg px-3 py-2 text-sm text-ink"
+              >
+                <option value="all">All Account Types</option>
+                <option value="individual">Individual</option>
+                <option value="restaurant">Restaurant B2B</option>
+                <option value="trader">Trader</option>
+                <option value="farmer">Farmer</option>
+              </select>
+              <select
+                aria-label="Filter clients by KYC status"
+                value={kycFilter}
+                onChange={(e) => setKycFilter(e.target.value)}
+                className="rounded-xl border border-line bg-bg px-3 py-2 text-sm text-ink"
+              >
+                <option value="all">All KYC Statuses</option>
+                <option value="verified">KYC Verified</option>
+                <option value="pending_review">KYC Pending</option>
+                <option value="unverified">Unverified</option>
+                <option value="rejected">KYC Rejected</option>
+              </select>
+            </>
+          ) : activeTab === 'clients' ? (
             <select
               value={tierFilter}
               onChange={(e) => setTierFilter(e.target.value as 'all' | ClientTrustTier)}
@@ -205,7 +264,7 @@ export const AdminCrmPage: React.FC = () => {
               <option value="standard">Standard</option>
               <option value="watchlist">Watchlist</option>
             </select>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -216,7 +275,162 @@ export const AdminCrmPage: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'clients' && (
+      {activeTab === 'clients' && isSupabaseConfigured && (
+        <div className="space-y-4">
+          {liveClientsError && (
+            <div className="rounded-xl border border-danger/30 bg-danger/10 p-4 text-xs text-danger">
+              {liveClientsError.message}
+            </div>
+          )}
+
+          {loadingLiveClients ? (
+            <div className="space-y-3">
+              <div className="h-24 animate-pulse rounded-2xl border border-line bg-surface" />
+              <div className="h-24 animate-pulse rounded-2xl border border-line bg-surface" />
+            </div>
+          ) : liveClientRows.length === 0 ? (
+            <div className="rounded-2xl border border-line bg-surface p-8 text-center text-xs text-ink-muted">
+              No client accounts match your current search or filter.
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+                <span>
+                  Showing {(clientPage - 1) * CLIENT_PAGE_SIZE + 1} to{' '}
+                  {Math.min(clientPage * CLIENT_PAGE_SIZE, liveTotalClients)} of{' '}
+                  <strong className="text-ink">{liveTotalClients.toLocaleString()}</strong> accounts
+                  {fetchingLiveClients ? ' (updating...)' : ''}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={clientPage <= 1}
+                    onClick={() => setClientPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 font-semibold text-ink hover:border-brand disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" /> Prev
+                  </button>
+                  <span className="font-medium text-ink">
+                    Page {clientPage} / {totalClientPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={clientPage >= totalClientPages}
+                    onClick={() => setClientPage((p) => Math.min(totalClientPages, p + 1))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 font-semibold text-ink hover:border-brand disabled:opacity-40"
+                  >
+                    Next <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {liveClientRows.map((client) => (
+                <div
+                  key={client.id}
+                  className="rounded-2xl border border-line bg-surface p-5 shadow-soft"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-semibold text-ink">
+                          {client.full_name}
+                          {client.business_name ? ` (${client.business_name})` : ''}
+                        </h3>
+                        <span className="rounded-full bg-brand/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-brand">
+                          {client.account_type}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase ${
+                            client.kyc_status === 'verified'
+                              ? 'bg-success/15 text-success'
+                              : client.kyc_status === 'pending_review'
+                                ? 'bg-accent/15 text-accent'
+                                : client.kyc_status === 'rejected'
+                                  ? 'bg-danger/10 text-danger'
+                                  : 'bg-surface-alt text-ink-muted'
+                          }`}
+                        >
+                          <ShieldCheck className="h-3 w-3" />
+                          KYC: {client.kyc_status.replace('_', ' ')}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-ink-muted">
+                        {client.email || 'No email'}
+                        {client.phone ? ` · ${client.phone}` : ''} · {client.default_city ? `${client.default_city}, ` : ''}
+                        {client.default_state}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {client.cac_document_url && (
+                        <a
+                          href={client.cac_document_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-line bg-bg px-2.5 py-1.5 text-xs font-semibold text-ink hover:border-brand"
+                        >
+                          CAC Doc <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                      {client.passport_photo_url && (
+                        <a
+                          href={client.passport_photo_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-line bg-bg px-2.5 py-1.5 text-xs font-semibold text-ink hover:border-brand"
+                        >
+                          Passport <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                      <Link
+                        to={`/admin/messages?audience=direct&recipientId=${encodeURIComponent(
+                          client.id
+                        )}&recipientLabel=${encodeURIComponent(
+                          client.full_name
+                        )}&recipientEmail=${encodeURIComponent(client.email)}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/5 px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand/10"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" />
+                        Message
+                      </Link>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 grid gap-3 border-t border-line pt-4 text-xs sm:grid-cols-4">
+                    <div>
+                      <p className="text-ink-muted">Lifetime Spend</p>
+                      <p className="mt-0.5 font-semibold text-ink tabular-naira">
+                        {formatNairaFromKobo(client.lifetime_spend_kobo)} ({client.total_orders} orders)
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-ink-muted">CAC / NIN Ref</p>
+                      <p className="mt-0.5 font-mono font-semibold text-ink">
+                        {client.cac_or_nin || 'Not submitted'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-ink-muted">Default Lock &amp; Pay</p>
+                      <p className="mt-0.5 font-semibold text-ink">
+                        {installmentSettings.defaultDepositPct}% deposit ·{' '}
+                        {installmentSettings.defaultWindowMinDays}-{installmentSettings.defaultWindowMaxDays} days
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-ink-muted">Joined</p>
+                      <p className="mt-0.5 font-semibold text-ink">
+                        {new Date(client.created_at).toLocaleDateString('en-NG')}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'clients' && !isSupabaseConfigured && (
         <div className="space-y-4">
           {filteredClients.map((client) => {
             const effective = resolveEffectiveInstallmentTerms(
