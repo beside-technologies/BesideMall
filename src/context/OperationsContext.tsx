@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
 import { selectRequiredVehicleType } from '../lib/money.ts';
+import { isSupabaseConfigured } from '../lib/supabase.ts';
 import { useSettings } from './SettingsContext.tsx';
 
 export type OpsOrderStatus =
@@ -294,8 +295,12 @@ export const OperationsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [opsOrders, setOpsOrders] = useState<OpsOrder[]>(INITIAL_OPS_ORDERS);
   const [handoffMessages, setHandoffMessages] = useState<HandoffMessage[]>(INITIAL_MESSAGES);
   const [riders, setRiders] = useState<RiderProfileSummary[]>(INITIAL_RIDERS);
-  const [riderQueries, setRiderQueries] = useState<RiderQueryItem[]>(INITIAL_QUERIES);
-  const [disputes, setDisputes] = useState<OrderDisputeItem[]>(INITIAL_DISPUTES);
+  const [riderQueries, setRiderQueries] = useState<RiderQueryItem[]>(
+    isSupabaseConfigured ? [] : INITIAL_QUERIES
+  );
+  const [disputes, setDisputes] = useState<OrderDisputeItem[]>(
+    isSupabaseConfigured ? [] : INITIAL_DISPUTES
+  );
 
   const activeRider = riders[0];
 

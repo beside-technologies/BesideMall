@@ -51,8 +51,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     INITIAL_INSTALLMENT_SETTINGS
   );
   const [bankAccounts, setBankAccounts] = useState<CorporateBankAccount[]>([]);
-  const [priceChangeRequests, setPriceChangeRequests] =
-    useState<PriceChangeRequest[]>(INITIAL_PRICE_REQUESTS);
+  const [priceChangeRequests, setPriceChangeRequests] = useState<PriceChangeRequest[]>(
+    isSupabaseConfigured ? [] : INITIAL_PRICE_REQUESTS
+  );
   const [approvedPriceOverrides, setApprovedPriceOverrides] = useState<
     Record<string, { soloPriceKobo: number; groupPriceKobo: number | null }>
   >({});

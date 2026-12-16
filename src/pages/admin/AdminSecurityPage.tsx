@@ -1,253 +1,371 @@
 import React, { useState } from 'react';
-import { Download, History, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { StaffRole, useAdminCrm } from '../../context/AdminCrmContext.tsx';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CheckCircle2,
+  Download,
+  History,
+  ShieldAlert,
+  ShieldCheck,
+  UserPlus,
+} from 'lucide-react';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase.ts';
 import { buildCsvDownload } from '../../lib/financialGuards.ts';
+import { Button } from '../../components/ui/Button.tsx';
 
-const ALL_ROLES: Array<{ key: StaffRole; label: string }> = [
-  { key: 'owner', label: 'Owner' },
-  { key: 'ops_manager', label: 'Ops Manager' },
-  { key: 'finance_admin', label: 'Finance Admin' },
-  { key: 'catalog_admin', label: 'Catalog Admin' },
-  { key: 'ads_manager', label: 'Ads Manager' },
-  { key: 'logistics_lead', label: 'Logistics Lead' },
-  { key: 'support_agent', label: 'Support Agent' },
+type DbStaffRole =
+  | 'owner'
+  | 'ops_manager'
+  | 'finance_controller'
+  | 'vendor_manager'
+  | 'ads_manager'
+  | 'support_agent';
+
+const ALL_ROLES: Array<{ key: DbStaffRole; label: string; desc: string }> = [
+  { key: 'owner', label: 'Owner', desc: 'Full platform control & settings' },
+  { key: 'ops_manager', label: 'Ops Manager', desc: 'Dispatch, disputes & overrides' },
+  { key: 'finance_controller', label: 'Finance Controller', desc: 'Payments, escrow & payouts' },
+  { key: 'vendor_manager', label: 'Vendor Manager', desc: 'KYB/KYC & catalog moderation' },
+  { key: 'ads_manager', label: 'Ads Manager', desc: 'Ad banners & Hero curation' },
+  { key: 'support_agent', label: 'Support Agent', desc: 'Tickets & read-only order logs' },
 ];
 
-export const AdminSecurityPage: React.FC = () => {
-  const {
-    staffMembers,
-    auditLogs,
-    makerCheckerQueue,
-    decideMakerCheckerRequest,
-    toggleStaffRole,
-    toggleStaffActive,
-  } = useAdminCrm();
+interface LiveStaffRow {
+  user_id: string;
+  email: string;
+  full_name: string;
+  is_active: boolean;
+  mfa_enforced: boolean;
+  is_me: boolean;
+  created_at: string;
+  roles: DbStaffRole[];
+}
 
-  const [activeReviewerEmail, setActiveReviewerEmail] = useState(
-    staffMembers[0]?.email ?? 'owner@besidemall.com'
-  );
-  const [checkerNotes, setCheckerNotes] = useState<Record<string, string>>({});
-  const [mcFeedback, setMcFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+interface LiveAuditLogRow {
+  id: string;
+  actor_name: string;
+  action: string;
+  entity_type: string | null;
+  entity_id: string | null;
+  reason: string | null;
+  created_at: string;
+}
+
+interface StaffRbacResponse {
+  is_owner: boolean;
+  staff: LiveStaffRow[];
+  audit_logs: LiveAuditLogRow[];
+}
+
+export const AdminSecurityPage: React.FC = () => {
+  const qc = useQueryClient();
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<DbStaffRole>('ads_manager');
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const { data, isLoading, error } = useQuery<StaffRbacResponse>({
+    queryKey: ['admin-staff-rbac'],
+    enabled: isSupabaseConfigured && Boolean(supabase),
+    staleTime: 10_000,
+    queryFn: async () => {
+      if (!supabase) return { is_owner: false, staff: [], audit_logs: [] };
+      const { data: res, error: rpcErr } = await supabase.rpc('admin_list_staff_rbac');
+      if (rpcErr) throw new Error(rpcErr.message);
+      const parsed = (res ?? {}) as Partial<StaffRbacResponse>;
+      return {
+        is_owner: Boolean(parsed.is_owner),
+        staff: Array.isArray(parsed.staff) ? parsed.staff : [],
+        audit_logs: Array.isArray(parsed.audit_logs) ? parsed.audit_logs : [],
+      };
+    },
+  });
+
+  const addStaff = useMutation({
+    mutationFn: async (input: { email: string; role: DbStaffRole }) => {
+      if (!supabase) throw new Error('Supabase not configured');
+      const { data: res, error: rpcErr } = await supabase.rpc('owner_add_staff_by_email', {
+        p_email: input.email.trim(),
+        p_role: input.role,
+      });
+      if (rpcErr) throw new Error(rpcErr.message);
+      return res;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-staff-rbac'] });
+    },
+  });
+
+  const toggleRole = useMutation({
+    mutationFn: async (input: { userId: string; role: DbStaffRole }) => {
+      if (!supabase) throw new Error('Supabase not configured');
+      const { data: res, error: rpcErr } = await supabase.rpc('owner_toggle_staff_role', {
+        p_target_user_id: input.userId,
+        p_role: input.role,
+      });
+      if (rpcErr) throw new Error(rpcErr.message);
+      return res;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-staff-rbac'] });
+    },
+  });
+
+  const setStaffActive = useMutation({
+    mutationFn: async (input: { userId: string; isActive: boolean }) => {
+      if (!supabase) throw new Error('Supabase not configured');
+      const { data: res, error: rpcErr } = await supabase.rpc('owner_set_staff_active', {
+        p_target_user_id: input.userId,
+        p_is_active: input.isActive,
+      });
+      if (rpcErr) throw new Error(rpcErr.message);
+      return res;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-staff-rbac'] });
+    },
+  });
+
+  const staffMembers = data?.staff ?? [];
+  const auditLogs = data?.audit_logs ?? [];
+  const isOwner = Boolean(data?.is_owner);
+
+  const handleAddStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+    setFeedback(null);
+    try {
+      await addStaff.mutateAsync({ email: inviteEmail.trim(), role: inviteRole });
+      setFeedback({
+        ok: true,
+        text: `Added ${inviteEmail.trim()} with role ${inviteRole.replace(/_/g, ' ')}.`,
+      });
+      setInviteEmail('');
+    } catch (err) {
+      setFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Could not add staff member.',
+      });
+    }
+  };
 
   const handleExportAuditCsv = () => {
     buildCsvDownload(
       `besidemall-audit-log-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['ID', 'Actor', 'Action', 'Target', 'Summary', 'Timestamp'],
-      auditLogs.map((l) => [l.id, l.actorName, l.action, l.target, l.summary, l.createdAt])
+      ['ID', 'Actor', 'Action', 'Entity', 'Target ID', 'Reason', 'Timestamp'],
+      auditLogs.map((l) => [
+        l.id,
+        l.actor_name,
+        l.action,
+        l.entity_type ?? '',
+        l.entity_id ?? '',
+        l.reason ?? '',
+        l.created_at,
+      ])
     );
   };
 
   return (
     <div className="space-y-6">
-      {/* Maker-Checker Dual Approval Queue */}
+      {/* Staff Role-Based Access Control (RBAC) */}
       <div className="rounded-2xl border border-line bg-surface p-5 shadow-soft">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <ShieldAlert className="h-4 w-4 text-brand" />
+              <ShieldCheck className="h-4 w-4 text-brand" />
               <h2 className="text-base font-semibold text-ink">
-                Maker-Checker Dual Approval Queue
+                Staff Role-Based Access Control (RBAC)
               </h2>
             </div>
             <p className="mt-1 text-xs text-ink-muted">
-              High-risk bank changes, credit disbursements, and high-value refunds require a
-              different second reviewer (self-approval is blocked at both API &amp; DB constraint
-              level).
+              Live permission matrix backed by PostgreSQL <code>staff</code> and{' '}
+              <code>staff_roles</code>. Every grant, revoke, or deactivation is recorded in the
+              immutable audit log below.
             </p>
           </div>
-
-          <label className="text-xs">
-            <span className="mr-2 text-ink-muted">Acting Checker:</span>
-            <select
-              value={activeReviewerEmail}
-              onChange={(e) => setActiveReviewerEmail(e.target.value)}
-              className="rounded-xl border border-line bg-bg px-3 py-1.5 font-semibold text-ink"
-            >
-              {staffMembers.map((s) => (
-                <option key={s.id} value={s.email}>
-                  {s.fullName} ({s.email})
-                </option>
-              ))}
-            </select>
-          </label>
+          {!isOwner && !isLoading && (
+            <span className="rounded-full bg-surface-soft px-3 py-1 text-[11px] font-semibold text-ink-muted">
+              Read-only (Owner required to edit roles)
+            </span>
+          )}
         </div>
 
-        {mcFeedback && (
+        {/* Owner Add Staff Form */}
+        {isOwner && (
+          <form
+            onSubmit={handleAddStaff}
+            className="mt-4 flex flex-col gap-2.5 rounded-xl border border-line bg-bg p-3.5 sm:flex-row sm:items-end"
+          >
+            <div className="flex-1">
+              <label htmlFor="staff-email-input" className="block text-[11px] font-semibold text-ink-muted">
+                Promote Registered User by Email
+              </label>
+              <input
+                id="staff-email-input"
+                type="email"
+                required
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="staff.member@besidemall.com (must have signed in once)"
+                className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
+              />
+            </div>
+            <div className="sm:w-52">
+              <label htmlFor="staff-role-select" className="block text-[11px] font-semibold text-ink-muted">
+                Initial Role
+              </label>
+              <select
+                id="staff-role-select"
+                value={inviteRole}
+                onChange={(e) => setInviteRole(e.target.value as DbStaffRole)}
+                className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
+              >
+                {ALL_ROLES.map((r) => (
+                  <option key={r.key} value={r.key}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button type="submit" size="md" loading={addStaff.isPending} className="shrink-0">
+              <UserPlus className="h-4 w-4" />
+              <span>Add Staff</span>
+            </Button>
+          </form>
+        )}
+
+        {feedback && (
           <div
-            className={`mt-3 rounded-xl px-3.5 py-2.5 text-xs font-medium ${
-              mcFeedback.ok ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'
+            className={`mt-3 flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-medium ${
+              feedback.ok
+                ? 'bg-emerald-soft text-emerald'
+                : 'border border-danger/30 bg-danger/10 text-danger'
             }`}
           >
-            {mcFeedback.text}
+            {feedback.ok ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+            ) : (
+              <ShieldAlert className="h-4 w-4 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+        )}
+
+        {error && (
+          <div className="mt-3 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger">
+            {error instanceof Error ? error.message : 'Unable to load staff roles. Run migration 0028 in Supabase SQL Editor.'}
           </div>
         )}
 
         <div className="mt-4 space-y-3">
-          {makerCheckerQueue.map((item) => {
-            const isSamePerson =
-              item.makerEmail.toLowerCase() === activeReviewerEmail.toLowerCase();
-            return (
+          {isLoading ? (
+            <div className="h-24 animate-pulse rounded-xl border border-line bg-bg" />
+          ) : staffMembers.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-line bg-bg p-6 text-center text-xs text-ink-muted">
+              No staff rows loaded yet. Ensure migration 0028 has been executed in Supabase.
+            </div>
+          ) : (
+            staffMembers.map((member) => (
               <div
-                key={item.id}
+                key={member.user_id}
                 className="rounded-xl border border-line bg-bg p-4 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-ink">
-                    {item.actionType.replace(/_/g, ' ').toUpperCase()} · {item.entityId}
-                  </span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
-                      item.status === 'approved'
-                        ? 'bg-success/15 text-success'
-                        : item.status === 'rejected'
-                        ? 'bg-danger/15 text-danger'
-                        : 'bg-accent/15 text-accent'
-                    }`}
-                  >
-                    {item.status.replace(/_/g, ' ')}
-                  </span>
-                </div>
-                <p className="mt-1 text-sm font-medium text-ink">{item.summary}</p>
-                <p className="mt-1 text-ink-muted">
-                  Initiated by: {item.makerName} ({item.makerEmail}) · {item.createdAt}
-                </p>
-
-                {item.status === 'pending_second_approval' ? (
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      value={checkerNotes[item.id] ?? ''}
-                      onChange={(e) =>
-                        setCheckerNotes((p) => ({ ...p, [item.id]: e.target.value }))
-                      }
-                      placeholder="Second-approver note..."
-                      className="min-w-[200px] flex-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const res = decideMakerCheckerRequest(
-                          item.id,
-                          'approved',
-                          activeReviewerEmail,
-                          checkerNotes[item.id] ?? ''
-                        );
-                        setMcFeedback(
-                          res.ok
-                            ? {
-                                ok: true,
-                                text: `Second-approved ${item.entityId} as ${activeReviewerEmail}.`,
-                              }
-                            : { ok: false, text: res.error ?? 'Blocked.' }
-                        );
-                      }}
-                      className={`rounded-lg px-3 py-1.5 font-semibold ${
-                        isSamePerson
-                          ? 'border border-danger/30 bg-danger/10 text-danger'
-                          : 'bg-brand text-white hover:bg-brand-hover'
-                      }`}
-                    >
-                      {isSamePerson ? 'Blocked (You are Maker)' : 'Approve (2nd Check)'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const res = decideMakerCheckerRequest(
-                          item.id,
-                          'rejected',
-                          activeReviewerEmail,
-                          checkerNotes[item.id] ?? ''
-                        );
-                        setMcFeedback(
-                          res.ok
-                            ? {
-                                ok: true,
-                                text: `Rejected ${item.entityId} as ${activeReviewerEmail}.`,
-                              }
-                            : { ok: false, text: res.error ?? 'Blocked.' }
-                        );
-                      }}
-                      className="rounded-lg border border-line bg-surface px-3 py-1.5 font-semibold text-ink hover:bg-surface-alt"
-                    >
-                      Reject
-                    </button>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-ink">{member.full_name}</span>
+                      {member.is_me && (
+                        <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[10px] font-bold text-brand">
+                          You
+                        </span>
+                      )}
+                      {member.mfa_enforced && (
+                        <span className="rounded bg-emerald-soft px-1.5 py-0.5 text-[10px] font-semibold text-emerald">
+                          MFA Required
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-ink-muted">{member.email}</p>
                   </div>
-                ) : (
-                  <p className="mt-2 text-ink-muted">
-                    Checked by {item.checkerEmail} · {item.checkerNote}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
 
-      {/* Staff RBAC Matrix */}
-      <div className="rounded-2xl border border-line bg-surface p-5 shadow-soft">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-brand" />
-          <h2 className="text-base font-semibold text-ink">
-            Staff Role-Based Access Control (RBAC)
-          </h2>
-        </div>
-        <p className="mt-1 text-xs text-ink-muted">
-          Multi-role permission matrix synchronized with Supabase `staff_roles` policies. Every change is logged immutably below.
-        </p>
-
-        <div className="mt-4 space-y-3">
-          {staffMembers.map((member) => (
-            <div
-              key={member.id}
-              className="rounded-xl border border-line bg-bg p-4"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-ink">{member.fullName}</h3>
-                  <p className="text-xs text-ink-muted">
-                    {member.email} · Last session: {member.lastLoginAt}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => toggleStaffActive(member.id)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                    member.isActive
-                      ? 'bg-success/15 text-success'
-                      : 'bg-danger/15 text-danger'
-                  }`}
-                >
-                  {member.isActive ? 'Active Access' : 'Suspended'}
-                </button>
-              </div>
-
-              <div className="mt-3 flex flex-wrap gap-2">
-                {ALL_ROLES.map((r) => {
-                  const enabled = member.roles.includes(r.key);
-                  return (
+                  {isOwner && !member.is_me && (
                     <button
-                      key={r.key}
                       type="button"
-                      onClick={() => toggleStaffRole(member.id, r.key)}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
-                        enabled
-                          ? 'border-brand bg-brand text-white'
-                          : 'border-line bg-surface text-ink-muted hover:text-ink'
+                      disabled={setStaffActive.isPending}
+                      onClick={async () => {
+                        setFeedback(null);
+                        try {
+                          await setStaffActive.mutateAsync({
+                            userId: member.user_id,
+                            isActive: !member.is_active,
+                          });
+                          setFeedback({
+                            ok: true,
+                            text: `${member.email} is now ${!member.is_active ? 'active' : 'deactivated'}.`,
+                          });
+                        } catch (err) {
+                          setFeedback({
+                            ok: false,
+                            text: err instanceof Error ? err.message : 'Update failed.',
+                          });
+                        }
+                      }}
+                      className={`rounded-lg border px-3 py-1 font-semibold transition ${
+                        member.is_active
+                          ? 'border-line bg-surface text-ink hover:border-danger hover:text-danger'
+                          : 'border-emerald/40 bg-emerald-soft text-emerald'
                       }`}
                     >
-                      {r.label}
+                      {member.is_active ? 'Active (Deactivate)' : 'Inactive (Reactivate)'}
                     </button>
-                  );
-                })}
+                  )}
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {ALL_ROLES.map((role) => {
+                    const hasRole = member.roles.includes(role.key);
+                    return (
+                      <button
+                        key={role.key}
+                        type="button"
+                        disabled={!isOwner || toggleRole.isPending}
+                        title={role.desc}
+                        onClick={async () => {
+                          setFeedback(null);
+                          try {
+                            await toggleRole.mutateAsync({
+                              userId: member.user_id,
+                              role: role.key,
+                            });
+                            setFeedback({
+                              ok: true,
+                              text: `${hasRole ? 'Revoked' : 'Granted'} ${role.label} for ${member.email}.`,
+                            });
+                          } catch (err) {
+                            setFeedback({
+                              ok: false,
+                              text: err instanceof Error ? err.message : 'Unable to update role.',
+                            });
+                          }
+                        }}
+                        className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                          hasRole
+                            ? 'border-brand bg-brand text-brand-ink'
+                            : 'border-line bg-surface text-ink-muted hover:border-brand hover:text-ink'
+                        } disabled:cursor-not-allowed disabled:opacity-65`}
+                      >
+                        {hasRole ? `✓ ${role.label}` : `+ ${role.label}`}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
 
-      {/* Immutable Audit Trail */}
+      {/* Immutable Audit Log */}
       <div className="rounded-2xl border border-line bg-surface p-5 shadow-soft">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <History className="h-4 w-4 text-brand" />
             <h2 className="text-base font-semibold text-ink">
@@ -257,30 +375,44 @@ export const AdminSecurityPage: React.FC = () => {
           <button
             type="button"
             onClick={handleExportAuditCsv}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-bg px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-alt"
+            disabled={auditLogs.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-bg px-3 py-1.5 text-xs font-semibold text-ink hover:border-brand disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5" />
             Export Audit CSV
           </button>
         </div>
 
-        <div className="mt-4 space-y-2.5">
-          {auditLogs.map((log) => (
-            <div
-              key={log.id}
-              className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-line bg-bg p-3.5 text-xs"
-            >
-              <div>
-                <p className="font-semibold text-ink">
-                  {log.actorName} · <span className="text-brand">{log.action}</span>
-                </p>
-                <p className="mt-0.5 text-ink-muted">
-                  Target: <strong className="text-ink">{log.target}</strong> - {log.summary}
-                </p>
+        <div className="mt-4 max-h-96 space-y-2 overflow-y-auto">
+          {auditLogs.length === 0 ? (
+            <p className="py-4 text-center text-xs text-ink-muted">
+              No admin audit events recorded yet.
+            </p>
+          ) : (
+            auditLogs.map((log) => (
+              <div
+                key={log.id}
+                className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-line bg-bg px-3.5 py-2.5 text-xs"
+              >
+                <div>
+                  <span className="font-semibold text-ink">{log.actor_name}</span>{' '}
+                  <span className="rounded bg-surface-soft px-1.5 py-0.5 font-mono-tabular text-[11px] font-semibold text-brand">
+                    {log.action}
+                  </span>
+                  {log.entity_type && (
+                    <span className="ml-1.5 text-ink-muted">
+                      ({log.entity_type}
+                      {log.entity_id ? `: ${log.entity_id.slice(0, 8)}` : ''})
+                    </span>
+                  )}
+                  {log.reason && <p className="mt-0.5 text-ink-muted">{log.reason}</p>}
+                </div>
+                <span className="shrink-0 font-mono-tabular text-[11px] text-ink-muted">
+                  {new Date(log.created_at).toLocaleString()}
+                </span>
               </div>
-              <span className="shrink-0 text-ink-muted">{log.createdAt}</span>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
     </div>
