@@ -20,13 +20,77 @@ type DbStaffRole =
   | 'ads_manager'
   | 'support_agent';
 
-const ALL_ROLES: Array<{ key: DbStaffRole; label: string; desc: string }> = [
-  { key: 'owner', label: 'Owner', desc: 'Full platform control & settings' },
-  { key: 'ops_manager', label: 'Ops Manager', desc: 'Dispatch, disputes & overrides' },
-  { key: 'finance_controller', label: 'Finance Controller', desc: 'Payments, escrow & payouts' },
-  { key: 'vendor_manager', label: 'Vendor Manager', desc: 'KYB/KYC & catalog moderation' },
-  { key: 'ads_manager', label: 'Ads Manager', desc: 'Ad banners & Hero curation' },
-  { key: 'support_agent', label: 'Support Agent', desc: 'Tickets & read-only order logs' },
+const ALL_ROLES: Array<{
+  key: DbStaffRole;
+  label: string;
+  desc: string;
+  canDo: string[];
+  cannotDo: string;
+}> = [
+  {
+    key: 'owner',
+    label: 'Owner',
+    desc: 'Full platform control, settings, bank accounts & staff roles',
+    canDo: [
+      'Edit global commissions, Lock & Pay %, referrals & payment providers',
+      'Add/edit corporate escrow bank accounts & manage all staff roles',
+      'Full access to all dashboards, approvals, ads, KYC & audit logs',
+    ],
+    cannotDo: 'Cannot deactivate own Owner account or remove the last active Owner',
+  },
+  {
+    key: 'ops_manager',
+    label: 'Ops Manager',
+    desc: 'Logistics dispatch, disputes, rider queries & order overrides',
+    canDo: [
+      'Manage delivery zones, manual rider dispatch & rider query verdicts',
+      'Resolve customer/vendor disputes & approve Lock & Pay extensions',
+      'Review vendor onboarding, KYC documents & product moderation',
+    ],
+    cannotDo: 'Cannot edit Owner Settings, bank accounts, or staff roles',
+  },
+  {
+    key: 'finance_controller',
+    label: 'Finance Controller',
+    desc: 'Bank transfer verification, escrow releases & payouts',
+    canDo: [
+      'Verify or reject customer bank transfer proofs',
+      'Release/freeze escrow balances and approve vendor & rider payouts',
+      'Reconcile kobo ledgers and review trade finance disbursements',
+    ],
+    cannotDo: 'Cannot edit corporate bank accounts, commissions, or staff roles',
+  },
+  {
+    key: 'vendor_manager',
+    label: 'Vendor Manager',
+    desc: 'Business KYC/KYB verification, store approvals & catalog quality',
+    canDo: [
+      'Inspect uploaded CAC documents & passport photos and verify KYC',
+      'Approve/reject vendor onboarding & moderate product listings',
+      'Restrict/allow product posting for unverified stores & monitor scorecards',
+    ],
+    cannotDo: 'Cannot access bank accounts, payouts, or Owner Settings',
+  },
+  {
+    key: 'ads_manager',
+    label: 'Ads Manager',
+    desc: 'Platform ad placements & Homepage Hero product curation',
+    canDo: [
+      'Create, schedule, activate, and pause sponsored ad campaigns',
+      'Track ad impressions/clicks and pin featured products to Homepage Hero',
+    ],
+    cannotDo: 'Zero access to financials, escrow, payouts, orders, or staff roles',
+  },
+  {
+    key: 'support_agent',
+    label: 'Support Agent',
+    desc: 'Customer support tickets & read-only order/handoff visibility',
+    canDo: [
+      'Respond to customer/vendor support threads and alerts',
+      'Inspect order status, pre-dispatch photos & handoff chats (read-only)',
+    ],
+    cannotDo: 'No financial write access, no payouts, no settings or role changes',
+  },
 ];
 
 interface LiveStaffRow {
@@ -192,43 +256,54 @@ export const AdminSecurityPage: React.FC = () => {
         {isOwner && (
           <form
             onSubmit={handleAddStaff}
-            className="mt-4 flex flex-col gap-2.5 rounded-xl border border-line bg-bg p-3.5 sm:flex-row sm:items-end"
+            className="mt-4 space-y-2.5 rounded-xl border border-line bg-bg p-3.5"
           >
-            <div className="flex-1">
-              <label htmlFor="staff-email-input" className="block text-[11px] font-semibold text-ink-muted">
-                Promote Registered User by Email
-              </label>
-              <input
-                id="staff-email-input"
-                type="email"
-                required
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="staff.member@besidemall.com (must have signed in once)"
-                className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
-              />
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <label htmlFor="staff-email-input" className="block text-[11px] font-semibold text-ink-muted">
+                  Promote Registered User by Email
+                </label>
+                <input
+                  id="staff-email-input"
+                  type="email"
+                  required
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="staff.member@besidemall.com (must have signed in once)"
+                  className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div className="sm:w-52">
+                <label htmlFor="staff-role-select" className="block text-[11px] font-semibold text-ink-muted">
+                  Initial Role
+                </label>
+                <select
+                  id="staff-role-select"
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as DbStaffRole)}
+                  className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
+                >
+                  {ALL_ROLES.map((r) => (
+                    <option key={r.key} value={r.key}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <Button type="submit" size="md" loading={addStaff.isPending} className="shrink-0">
+                <UserPlus className="h-4 w-4" />
+                <span>Add Staff</span>
+              </Button>
             </div>
-            <div className="sm:w-52">
-              <label htmlFor="staff-role-select" className="block text-[11px] font-semibold text-ink-muted">
-                Initial Role
-              </label>
-              <select
-                id="staff-role-select"
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as DbStaffRole)}
-                className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink focus:border-brand focus:outline-none"
-              >
-                {ALL_ROLES.map((r) => (
-                  <option key={r.key} value={r.key}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <Button type="submit" size="md" loading={addStaff.isPending} className="shrink-0">
-              <UserPlus className="h-4 w-4" />
-              <span>Add Staff</span>
-            </Button>
+            {(() => {
+              const selected = ALL_ROLES.find((r) => r.key === inviteRole);
+              return selected ? (
+                <p className="text-[11px] text-ink-muted">
+                  <strong className="text-ink">{selected.label}:</strong> {selected.desc}.{' '}
+                  <span className="text-ink-subtle">({selected.cannotDo})</span>
+                </p>
+              ) : null;
+            })()}
           </form>
         )}
 
@@ -360,6 +435,47 @@ export const AdminSecurityPage: React.FC = () => {
               </div>
             ))
           )}
+        </div>
+      </div>
+
+      {/* Role Permissions Guide */}
+      <div className="rounded-2xl border border-line bg-surface p-5 shadow-soft">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4 text-brand" />
+          <h2 className="text-base font-semibold text-ink">Role Access &amp; Boundaries Guide</h2>
+        </div>
+        <p className="mt-1 text-xs text-ink-muted">
+          Exact permissions enforced at both the Admin UI and PostgreSQL Row-Level Security layer.
+        </p>
+
+        <div className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          {ALL_ROLES.map((role) => (
+            <div
+              key={role.key}
+              className="flex flex-col justify-between rounded-xl border border-line bg-bg p-4 text-xs"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-ink">{role.label}</span>
+                  <span className="font-mono-tabular rounded bg-surface-soft px-2 py-0.5 text-[10px] font-semibold text-brand">
+                    {role.key}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-ink-muted">{role.desc}</p>
+                <ul className="mt-2.5 space-y-1 text-[11px] text-ink">
+                  {role.canDo.map((item) => (
+                    <li key={item} className="flex items-start gap-1.5">
+                      <span className="mt-0.5 font-bold text-emerald">+</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <p className="mt-3 border-t border-line pt-2 text-[11px] text-ink-muted">
+                <strong className="text-ink">Limit:</strong> {role.cannotDo}
+              </p>
+            </div>
+          ))}
         </div>
       </div>
 
