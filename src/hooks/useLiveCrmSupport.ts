@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isSupabaseConfigured, supabase } from '../lib/supabase.ts';
 
+let realtimeChannelSeq = 0;
+
 export type SupportAttachmentKind = 'image' | 'video' | 'document';
 
 export interface SupportAttachment {
@@ -193,8 +195,9 @@ export function useMyNotifications(enabled = true) {
 
   useEffect(() => {
     if (!enabled || !isSupabaseConfigured || !supabase) return;
+    const channelName = `my-notifications-rt-${++realtimeChannelSeq}`;
     const channel = supabase
-      .channel('my-notifications-realtime')
+      .channel(channelName)
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'notifications' },
@@ -231,8 +234,9 @@ export function useSupportThreads(params: {
 
   useEffect(() => {
     if (!enabled || !isSupabaseConfigured || !supabase) return;
+    const channelName = `support-threads-rt-${++realtimeChannelSeq}`;
     const channel = supabase
-      .channel('support-threads-realtime')
+      .channel(channelName)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'support_threads' },
@@ -268,8 +272,9 @@ export function useSupportThreadMessages(threadId: string | null) {
 
   useEffect(() => {
     if (!threadId || !isSupabaseConfigured || !supabase) return;
+    const channelName = `support-messages-${threadId}-rt-${++realtimeChannelSeq}`;
     const channel = supabase
-      .channel(`support-messages-${threadId}`)
+      .channel(channelName)
       .on(
         'postgres_changes',
         {
