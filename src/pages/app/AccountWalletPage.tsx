@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   Check,
@@ -7,11 +7,14 @@ import {
   Copy,
   ExternalLink,
   Gift,
+  Headphones,
   LogOut,
   MapPin,
   Navigation,
   Package,
+  Pencil,
   RotateCcw,
+  Settings,
   Share2,
   ShieldCheck,
   Store,
@@ -86,8 +89,22 @@ function getStepIndex(status: string): number {
 export const AccountWalletPage: React.FC = () => {
   const { selectedState, setSelectedState, bankAccounts, platformSettings } = useSettings();
   const { user, signOut } = useAuth();
+  const location = useLocation();
   const { data: portalAccess } = useMyPortalAccess(user?.id);
   const { addItem, setDrawerOpen } = useCart();
+
+  type AccountTab = 'orders' | 'settings' | 'support';
+  const resolveTabFromHash = (hash: string): AccountTab => {
+    const clean = hash.replace('#', '').toLowerCase();
+    if (clean === 'support') return 'support';
+    if (clean === 'kyc' || clean === 'settings' || clean === 'address') return 'settings';
+    return 'orders';
+  };
+  const [activeTab, setActiveTab] = useState<AccountTab>(() => resolveTabFromHash(location.hash));
+
+  useEffect(() => {
+    setActiveTab(resolveTabFromHash(location.hash));
+  }, [location.hash]);
 
   useOrdersRealtimeSync(Boolean(user));
   const { data: orders = [], isLoading: loadingOrders, error: ordersError } = useMyOrders(
@@ -119,6 +136,7 @@ export const AccountWalletPage: React.FC = () => {
     streetAddress: '',
   });
   const [savingAddress, setSavingAddress] = useState(false);
+  const [editingAddress, setEditingAddress] = useState(false);
   const [addressNotice, setAddressNotice] = useState<string | null>(null);
 
   // Inline Bank Transfer proof submission state per order
@@ -164,6 +182,7 @@ export const AccountWalletPage: React.FC = () => {
     const res = await saveDeliveryAddress(addressForm, user?.id);
     setSelectedState(addressForm.state);
     setSavingAddress(false);
+    setEditingAddress(false);
     setAddressNotice(
       res.ok
         ? 'Default delivery address saved. Future checkouts will pre-fill it for quick confirmation.'
@@ -316,12 +335,14 @@ export const AccountWalletPage: React.FC = () => {
                 Rider Portal
               </Link>
             )}
-            <a
-              href="#support"
+            <button
+              type="button"
+              onClick={() => setActiveTab('support')}
               className="inline-flex items-center gap-1.5 rounded-brand border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink hover:border-brand"
             >
+              <Headphones className="h-3.5 w-3.5 text-brand" />
               Help &amp; Support
-            </a>
+            </button>
             <button
               type="button"
               onClick={() => void signOut()}
@@ -370,9 +391,168 @@ export const AccountWalletPage: React.FC = () => {
         </div>
       )}
 
-      <div className="mt-6 grid gap-6 md:grid-cols-12">
-        {/* Left column: Wallet + Default Delivery Address */}
-        <div className="space-y-6 md:col-span-5">
+      {/* Clean Account Section Tabs (Orders | Profile & Settings | Help & Support) */}
+      <div className="mt-6 flex flex-wrap items-center gap-2 border-b border-line pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab('orders')}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+            activeTab === 'orders'
+              ? 'bg-brand text-white shadow-sm'
+              : 'border border-line bg-surface text-ink-muted hover:text-ink'
+          }`}
+        >
+          <Package className="h-3.5 w-3.5" />
+          Orders ({orders.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('settings')}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+            activeTab === 'settings'
+              ? 'bg-brand text-white shadow-sm'
+              : 'border border-line bg-surface text-ink-muted hover:text-ink'
+          }`}
+        >
+          <Settings className="h-3.5 w-3.5" />
+          Profile &amp; Settings
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('support')}
+          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+            activeTab === 'support'
+              ? 'bg-brand text-white shadow-sm'
+              : 'border border-line bg-surface text-ink-muted hover:text-ink'
+          }`}
+        >
+          <Headphones className="h-3.5 w-3.5" />
+          Help &amp; Support
+        </button>
+      </div>
+
+      {/* TAB 2: Profile & Settings (Address, Wallet, KYC, Referrals) */}
+      {activeTab === 'settings' && (
+        <div className="mt-6 grid gap-6 md:grid-cols-2">
+          {/* Default Delivery Address Card (Compact summary once saved, expandable via Edit) */}
+          <div className="space-y-3 rounded-2xl border border-line bg-surface p-5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MapPin className="h-4 w-4 text-brand" />
+                <h2 className="text-sm font-bold text-ink">Default Delivery Address</h2>
+              </div>
+              {isValidDeliveryAddress(addressForm) && !editingAddress && (
+                <button
+                  type="button"
+                  onClick={() => setEditingAddress(true)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-line bg-bg px-2.5 py-1 text-xs font-semibold text-ink hover:border-brand"
+                >
+                  <Pencil className="h-3 w-3 text-brand" />
+                  Edit
+                </button>
+              )}
+            </div>
+
+            {isValidDeliveryAddress(addressForm) && !editingAddress ? (
+              <div className="rounded-xl border border-line bg-bg p-3.5 leading-relaxed">
+                <p className="font-semibold text-ink">{addressForm.fullName}</p>
+                <p className="text-ink-muted">{addressForm.phone}</p>
+                <p className="mt-1 text-ink">
+                  {addressForm.streetAddress}, {addressForm.city}, {addressForm.state}
+                </p>
+                <p className="mt-2 text-[11px] text-ink-muted">
+                  Pre-filled automatically at checkout. You can also change your delivery address for
+                  any order directly during checkout.
+                </p>
+              </div>
+            ) : (
+              <form onSubmit={handleSaveDefaultAddress} className="space-y-3">
+                <p className="text-ink-muted">
+                  Save your regular address here so checkout pulls it automatically for one-tap
+                  confirmation.
+                </p>
+
+                <input
+                  type="text"
+                  required
+                  value={addressForm.fullName}
+                  onChange={(e) =>
+                    setAddressForm((prev) => ({ ...prev, fullName: e.target.value }))
+                  }
+                  placeholder="Recipient full name"
+                  className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+                />
+                <input
+                  type="tel"
+                  required
+                  value={addressForm.phone}
+                  onChange={(e) => setAddressForm((prev) => ({ ...prev, phone: e.target.value }))}
+                  placeholder="Phone number"
+                  className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+                />
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <select
+                    aria-label="Default delivery state"
+                    value={addressForm.state}
+                    onChange={(e) =>
+                      setAddressForm((prev) => ({ ...prev, state: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+                  >
+                    {ALL_NIGERIA_STATES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    required
+                    value={addressForm.city}
+                    onChange={(e) => setAddressForm((prev) => ({ ...prev, city: e.target.value }))}
+                    placeholder="City / LGA"
+                    className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+                  />
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={addressForm.streetAddress}
+                  onChange={(e) =>
+                    setAddressForm((prev) => ({ ...prev, streetAddress: e.target.value }))
+                  }
+                  placeholder="Street address & nearest landmark"
+                  className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
+                />
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingAddress}
+                    className="flex-1 rounded-brand bg-brand px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:opacity-60"
+                  >
+                    {savingAddress ? 'Saving Address...' : 'Save Default Address'}
+                  </button>
+                  {isValidDeliveryAddress(addressForm) && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingAddress(false)}
+                      className="rounded-brand border border-line bg-bg px-3.5 py-2.5 text-xs font-semibold text-ink hover:bg-surface-soft"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </form>
+            )}
+
+            {addressNotice && (
+              <p className="rounded-lg bg-surface-soft px-3 py-2 text-[11px] text-ink-muted">
+                {addressNotice}
+              </p>
+            )}
+          </div>
+
           {/* Wallet Card */}
           <div className="rounded-2xl border border-line bg-surface p-5">
             <div className="flex items-center justify-between gap-2">
@@ -391,86 +571,6 @@ export const AccountWalletPage: React.FC = () => {
               {platformSettings.enableFlutterwave ? ', Flutterwave' : ''}.
             </p>
           </div>
-
-          {/* Default Delivery Address Card */}
-          <form
-            onSubmit={handleSaveDefaultAddress}
-            className="space-y-3 rounded-2xl border border-line bg-surface p-5 text-xs"
-          >
-            <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-brand" />
-              <h2 className="text-sm font-bold text-ink">Default Delivery Address</h2>
-            </div>
-            <p className="text-ink-muted">
-              Save your regular address here so checkout pulls it automatically for one-tap
-              confirmation.
-            </p>
-
-            <input
-              type="text"
-              required
-              value={addressForm.fullName}
-              onChange={(e) =>
-                setAddressForm((prev) => ({ ...prev, fullName: e.target.value }))
-              }
-              placeholder="Recipient full name"
-              className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
-            />
-            <input
-              type="tel"
-              required
-              value={addressForm.phone}
-              onChange={(e) => setAddressForm((prev) => ({ ...prev, phone: e.target.value }))}
-              placeholder="Phone number"
-              className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
-            />
-            <div className="grid gap-2 sm:grid-cols-2">
-              <select
-                aria-label="Default delivery state"
-                value={addressForm.state}
-                onChange={(e) => setAddressForm((prev) => ({ ...prev, state: e.target.value }))}
-                className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
-              >
-                {ALL_NIGERIA_STATES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                required
-                value={addressForm.city}
-                onChange={(e) => setAddressForm((prev) => ({ ...prev, city: e.target.value }))}
-                placeholder="City / LGA"
-                className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
-              />
-            </div>
-            <input
-              type="text"
-              required
-              value={addressForm.streetAddress}
-              onChange={(e) =>
-                setAddressForm((prev) => ({ ...prev, streetAddress: e.target.value }))
-              }
-              placeholder="Street address & nearest landmark"
-              className="w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-ink"
-            />
-
-            <button
-              type="submit"
-              disabled={savingAddress}
-              className="w-full rounded-brand bg-brand px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-hover disabled:opacity-60"
-            >
-              {savingAddress ? 'Saving Address...' : 'Save Default Address'}
-            </button>
-
-            {addressNotice && (
-              <p className="rounded-lg bg-surface-soft px-3 py-2 text-[11px] text-ink-muted">
-                {addressNotice}
-              </p>
-            )}
-          </form>
 
           {/* Buyer Referral Card - only shown when Owner enables the referral program */}
           {user && platformSettings.referralProgramEnabled && myReferral?.enabled !== false && myReferral?.code && (
@@ -541,9 +641,11 @@ export const AccountWalletPage: React.FC = () => {
           {/* Business KYC / KYB Upload & Status (Restaurants, Traders, Farmers) */}
           <BusinessKycCard />
         </div>
+      )}
 
-        {/* Right column: Live Orders & Transfer Proof Submission */}
-        <div className="space-y-4 md:col-span-7">
+      {/* TAB 1: Live Orders & Transfer Proof Submission */}
+      {activeTab === 'orders' && (
+        <div className="mt-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-ink">Live Orders ({orders.length})</h2>
             <Link to="/catalog" className="text-xs font-semibold text-brand hover:underline">
@@ -975,9 +1077,10 @@ export const AccountWalletPage: React.FC = () => {
             })
           )}
         </div>
-      </div>
+      )}
 
-      <ClientSupportDesk />
+      {/* TAB 3: Help & Support Desk */}
+      {activeTab === 'support' && <ClientSupportDesk />}
     </div>
   );
 };
