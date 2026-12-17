@@ -23,6 +23,7 @@ import { Button } from '../components/ui/Button.tsx';
 import { ThemeSwitcher } from '../components/ui/ThemeSwitcher.tsx';
 import { OfflineBanner } from '../components/ui/OfflineBanner.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
+import { isSupabaseConfigured, supabase } from '../lib/supabase.ts';
 import { useAdminCrm } from '../context/AdminCrmContext.tsx';
 import { useCredit } from '../context/CreditContext.tsx';
 import { useOperations } from '../context/OperationsContext.tsx';
@@ -38,7 +39,7 @@ const navItemClass = ({ isActive }: { isActive: boolean }) =>
   }`;
 
 export const AdminLayout: React.FC = () => {
-  const { user, portalAccess, signOut } = useAuth();
+  const { user, portalAccess, signOut, sendEmailOtp, verifyEmailOtp } = useAuth();
   const { supportThreads } = useAdminCrm();
   const { applications: creditApps } = useCredit();
   const { riderQueries, disputes } = useOperations();
@@ -69,16 +70,48 @@ export const AdminLayout: React.FC = () => {
     return lastTs !== null && Date.now() - lastTs >= idleTimeoutMs;
   });
   const timerRef = useRef<number | null>(null);
-  const signedOutOnLockRef = useRef<boolean>(false);
+  const lockedRef = useRef<boolean>(sessionLocked);
+  lockedRef.current = sessionLocked;
+
+  // Step-up re-authentication state (unlocks Admin Portal ONLY while keeping normal user session signed in)
+  const [totpFactorId, setTotpFactorId] = useState<string | null>(null);
+  const [unlockMethod, setUnlockMethod] = useState<'totp' | 'email'>('email');
+  const [unlockCode, setUnlockCode] = useState('');
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [unlockBusy, setUnlockBusy] = useState(false);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!sessionLocked || !isSupabaseConfigured || !supabase) return;
+    let active = true;
+    supabase.auth.mfa
+      .listFactors()
+      .then(({ data }) => {
+        if (!active) return;
+        const verifiedTotp = data?.totp?.find((f) => f.status === 'verified');
+        if (verifiedTotp) {
+          setTotpFactorId(verifiedTotp.id);
+          setUnlockMethod('totp');
+        } else {
+          setTotpFactorId(null);
+          setUnlockMethod('email');
+        }
+      })
+      .catch(() => {
+        if (active) setUnlockMethod('email');
+      });
+    return () => {
+      active = false;
+    };
+  }, [sessionLocked]);
+
+  useEffect(() => {
+    if (sessionLocked) return;
+
     const triggerLock = () => {
+      lockedRef.current = true;
       setSessionLocked(true);
       if (timerRef.current) window.clearTimeout(timerRef.current);
-      if (!signedOutOnLockRef.current) {
-        signedOutOnLockRef.current = true;
-        void signOut();
-      }
     };
 
     const isExpiredNow = (): boolean => {
@@ -114,7 +147,7 @@ export const AdminLayout: React.FC = () => {
     };
 
     const handleUserActivity = () => {
-      if (signedOutOnLockRef.current) return;
+      if (lockedRef.current) return;
       // Check expiration BEFORE overwriting the timestamp
       if (isExpiredNow()) {
         triggerLock();
@@ -154,7 +187,64 @@ export const AdminLayout: React.FC = () => {
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       window.removeEventListener('focus', handleVisibilityOrFocus);
     };
-  }, [idleTimeoutMs, lockOnPortalLeave, signOut]);
+  }, [idleTimeoutMs, lockOnPortalLeave, sessionLocked]);
+
+  const handleSendUnlockEmailOtp = async () => {
+    if (!user?.email) return;
+    setUnlockBusy(true);
+    setUnlockError(null);
+    const err = await sendEmailOtp(user.email);
+    setUnlockBusy(false);
+    if (err) {
+      setUnlockError(err);
+    } else {
+      setEmailOtpSent(true);
+    }
+  };
+
+  const handleVerifyUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase || unlockCode.trim().length < 6) return;
+    setUnlockBusy(true);
+    setUnlockError(null);
+    try {
+      if (unlockMethod === 'totp' && totpFactorId) {
+        const { error } = await supabase.auth.mfa.challengeAndVerify({
+          factorId: totpFactorId,
+          code: unlockCode.trim(),
+        });
+        if (error) {
+          setUnlockError(error.message || 'Invalid 6-digit authenticator code.');
+          setUnlockBusy(false);
+          return;
+        }
+      } else {
+        if (!user?.email) {
+          setUnlockError('Account email missing. Please sign in again.');
+          setUnlockBusy(false);
+          return;
+        }
+        const err = await verifyEmailOtp(user.email, unlockCode.trim());
+        if (err) {
+          setUnlockError(err);
+          setUnlockBusy(false);
+          return;
+        }
+      }
+
+      try {
+        localStorage.setItem(ADMIN_LAST_ACTIVE_KEY, String(Date.now()));
+      } catch {
+        // Ignore storage errors
+      }
+      setUnlockCode('');
+      setEmailOtpSent(false);
+      setUnlockError(null);
+      setSessionLocked(false);
+    } finally {
+      setUnlockBusy(false);
+    }
+  };
 
   const openThreadsCount = supportThreads.filter((t) => t.status !== 'resolved').length;
   const pendingCreditCount = creditApps.filter((a) =>
@@ -185,18 +275,106 @@ export const AdminLayout: React.FC = () => {
   if (sessionLocked) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface-soft px-4 dark:bg-bg">
-        <div className="max-w-md rounded-xl border border-line bg-surface p-8 text-center shadow-card">
+        <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-7 shadow-card">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-soft text-brand">
             <Lock className="h-5 w-5" />
           </div>
-          <h1 className="mt-4 text-xl font-bold text-ink">Admin Session Locked</h1>
-          <p className="mt-2 text-sm text-ink-muted">
+          <h1 className="mt-4 text-center text-xl font-bold text-ink">Admin Portal Locked</h1>
+          <p className="mt-2 text-center text-xs leading-relaxed text-ink-muted">
             Admin consoles automatically lock after {idleTimeoutMins} minutes of inactivity
-            {lockOnPortalLeave ? ' or time away from the Admin Portal' : ''}. Sign in again to
-            resume operations.
+            {lockOnPortalLeave ? ' or time away from the Admin Portal' : ''}. Your normal buyer
+            account ({user?.email || 'signed in'}) remains active.
           </p>
-          <div className="mt-6 flex justify-center">
-            <Button onClick={() => void handleSignOut()}>Sign In Again</Button>
+
+          <form onSubmit={handleVerifyUnlock} className="mt-5 space-y-3.5">
+            {unlockMethod === 'totp' && totpFactorId ? (
+              <div>
+                <label className="block text-xs font-semibold text-ink-muted">
+                  Authenticator App 6-Digit Code
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={unlockCode}
+                  onChange={(e) => setUnlockCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="000000"
+                  className="font-mono-tabular mt-1.5 w-full rounded-xl border border-line-strong bg-surface-soft px-3.5 py-2.5 text-center text-xl font-bold tracking-[0.35em] text-ink"
+                />
+              </div>
+            ) : !emailOtpSent ? (
+              <Button
+                type="button"
+                className="w-full"
+                loading={unlockBusy}
+                onClick={() => void handleSendUnlockEmailOtp()}
+              >
+                Send 6-Digit Code to {user?.email}
+              </Button>
+            ) : (
+              <div>
+                <label className="block text-xs font-semibold text-ink-muted">
+                  Email 6-Digit Verification Code
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={unlockCode}
+                  onChange={(e) => setUnlockCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="000000"
+                  className="font-mono-tabular mt-1.5 w-full rounded-xl border border-line-strong bg-surface-soft px-3.5 py-2.5 text-center text-xl font-bold tracking-[0.35em] text-ink"
+                />
+              </div>
+            )}
+
+            {unlockError && (
+              <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-medium text-danger">
+                {unlockError}
+              </p>
+            )}
+
+            {(unlockMethod === 'totp' || emailOtpSent) && (
+              <Button
+                type="submit"
+                className="w-full"
+                loading={unlockBusy}
+                disabled={unlockCode.length !== 6}
+              >
+                Unlock Admin Portal
+              </Button>
+            )}
+          </form>
+
+          {totpFactorId && (
+            <button
+              type="button"
+              onClick={() => {
+                setUnlockMethod((m) => (m === 'totp' ? 'email' : 'totp'));
+                setUnlockCode('');
+                setUnlockError(null);
+              }}
+              className="mt-3 block w-full text-center text-xs font-semibold text-brand hover:underline"
+            >
+              {unlockMethod === 'totp'
+                ? 'Use email verification code instead'
+                : 'Use Authenticator App code instead'}
+            </button>
+          )}
+
+          <div className="mt-5 flex items-center justify-between border-t border-line pt-4 text-xs">
+            <Link to="/" className="font-semibold text-ink hover:text-brand">
+              &larr; Return to Storefront
+            </Link>
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="font-semibold text-danger hover:underline"
+            >
+              Sign Out Completely
+            </button>
           </div>
         </div>
       </div>

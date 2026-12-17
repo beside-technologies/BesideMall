@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import {
+  Bell,
   Landmark,
   LogOut,
   Menu,
@@ -18,6 +19,10 @@ import { BrandLogo } from '../components/ui/BrandLogo.tsx';
 import { ThemeSwitcher } from '../components/ui/ThemeSwitcher.tsx';
 import { OfflineBanner } from '../components/ui/OfflineBanner.tsx';
 import { KycReminderBanner } from '../components/ui/KycReminderBanner.tsx';
+import {
+  NotificationBellPopover,
+  useUnreadNotificationCount,
+} from '../components/ui/NotificationBellPopover.tsx';
 import { CartDrawer } from '../components/store/CartDrawer.tsx';
 import { StateBlock } from '../components/ui/StateBlock.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
@@ -44,6 +49,7 @@ export const AppLayout: React.FC = () => {
   const { user, profile, portalAccess, loading, accountLoaded, needsOnboarding, signOut } =
     useAuth();
   const { totalUnits, setDrawerOpen: setCartDrawerOpen } = useCart();
+  const unreadNotifs = useUnreadNotificationCount(Boolean(user));
   const navigate = useNavigate();
 
   if (loading || (user && !accountLoaded)) {
@@ -126,6 +132,21 @@ export const AppLayout: React.FC = () => {
               </span>
             )}
           </button>
+
+          <Link
+            to="/account#support"
+            className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-soft hover:text-ink"
+          >
+            <span className="flex items-center gap-2.5">
+              <Bell className="h-4 w-4 shrink-0 text-brand" />
+              <span>Notifications &amp; Support</span>
+            </span>
+            {unreadNotifs > 0 && (
+              <span className="font-mono-tabular rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white">
+                {unreadNotifs > 9 ? '9+' : unreadNotifs}
+              </span>
+            )}
+          </Link>
 
           <Link
             to="/rooms"
@@ -220,6 +241,29 @@ export const AppLayout: React.FC = () => {
         <OfflineBanner />
         <KycReminderBanner />
 
+        {/* Desktop Top Utility Bar (Stripe / Shopify-style persistent Notification Bell & Basket) */}
+        <div className="no-print sticky top-0 z-30 hidden items-center justify-between border-b border-line bg-surface/95 px-6 py-2.5 backdrop-blur lg:flex">
+          <p className="text-xs font-medium text-ink-muted">
+            Signed in as <strong className="text-ink">{displayName}</strong>
+          </p>
+          <div className="flex items-center gap-2.5">
+            <NotificationBellPopover enabled={Boolean(user)} />
+            <button
+              type="button"
+              onClick={() => setCartDrawerOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-ink hover:border-brand"
+            >
+              <ShoppingBag className="h-3.5 w-3.5 text-brand" />
+              <span>Basket</span>
+              {totalUnits > 0 && (
+                <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {totalUnits}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
         {/* Mobile Header */}
         <div className="no-print sticky top-0 z-30 lg:hidden">
           <header className="flex items-center justify-between border-b border-line bg-surface px-4 py-3">
@@ -227,6 +271,7 @@ export const AppLayout: React.FC = () => {
               <BrandLogo size="sm" />
             </Link>
             <div className="flex items-center gap-2">
+              <NotificationBellPopover enabled={Boolean(user)} />
               <button
                 type="button"
                 onClick={() => setCartDrawerOpen(true)}

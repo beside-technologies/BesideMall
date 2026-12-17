@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, KeyRound, Loader2, Mail, ShieldCheck } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext.tsx';
+import { useAuth, type RememberDuration } from '../../context/AuthContext.tsx';
 import { isSupabaseConfigured } from '../../lib/supabase.ts';
 import { BrandLogo } from '../../components/ui/BrandLogo.tsx';
 import { Button } from '../../components/ui/Button.tsx';
@@ -23,6 +23,7 @@ export const AuthPage: React.FC = () => {
 
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
+  const [rememberDuration, setRememberDuration] = useState<RememberDuration>('30d');
   const [otpSent, setOtpSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -85,7 +86,7 @@ export const AuthPage: React.FC = () => {
     e.preventDefault();
     setSubmitting(true);
     setStatusMsg(null);
-    const err = await verifyEmailOtp(email, otp);
+    const err = await verifyEmailOtp(email, otp, rememberDuration);
     if (err) {
       setSubmitting(false);
       setStatusMsg({ type: 'err', text: err });
@@ -150,6 +151,30 @@ export const AuthPage: React.FC = () => {
                   placeholder="you@example.com"
                   className="mt-1.5 w-full rounded-brand border border-line-strong bg-surface-soft px-3.5 py-2.5 text-sm text-ink"
                 />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="remember-duration"
+                  className="block text-xs font-semibold text-ink-muted"
+                >
+                  Keep Me Signed In On This Device
+                </label>
+                <select
+                  id="remember-duration"
+                  value={rememberDuration}
+                  onChange={(e) => setRememberDuration(e.target.value as RememberDuration)}
+                  className="mt-1.5 w-full rounded-brand border border-line-strong bg-surface-soft px-3.5 py-2.5 text-sm text-ink"
+                >
+                  <option value="30d">30 days (Recommended for personal devices)</option>
+                  <option value="14d">14 days</option>
+                  <option value="1d">1 day (24 hours)</option>
+                  <option value="session">This browser session only (Shared computer)</option>
+                </select>
+                <p className="mt-1 text-[11px] text-ink-muted">
+                  Applies to your shopping account only. Admin consoles always enforce a separate
+                  inactivity lock.
+                </p>
               </div>
 
               <TurnstileWidget

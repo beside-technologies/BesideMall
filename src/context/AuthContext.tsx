@@ -41,6 +41,56 @@ const EMPTY_PORTAL_ACCESS: PortalAccessState = {
   isRider: false,
 };
 
+export type RememberDuration = 'session' | '1d' | '14d' | '30d';
+
+const SESSION_MODE_KEY = 'besidemall_session_mode';
+const SESSION_EXPIRES_AT_KEY = 'besidemall_session_expires_at';
+const EPHEMERAL_ALIVE_KEY = 'besidemall_ephemeral_alive';
+
+function applyRememberDuration(duration: RememberDuration): void {
+  try {
+    if (duration === 'session') {
+      localStorage.setItem(SESSION_MODE_KEY, 'ephemeral');
+      localStorage.removeItem(SESSION_EXPIRES_AT_KEY);
+      sessionStorage.setItem(EPHEMERAL_ALIVE_KEY, '1');
+      return;
+    }
+    const days = duration === '1d' ? 1 : duration === '14d' ? 14 : 30;
+    localStorage.setItem(SESSION_MODE_KEY, 'timed');
+    localStorage.setItem(SESSION_EXPIRES_AT_KEY, String(Date.now() + days * 24 * 60 * 60 * 1000));
+    sessionStorage.removeItem(EPHEMERAL_ALIVE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearRememberDuration(): void {
+  try {
+    localStorage.removeItem(SESSION_MODE_KEY);
+    localStorage.removeItem(SESSION_EXPIRES_AT_KEY);
+    sessionStorage.removeItem(EPHEMERAL_ALIVE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function isUserSessionExpired(): boolean {
+  try {
+    const mode = localStorage.getItem(SESSION_MODE_KEY);
+    if (mode === 'ephemeral') {
+      return sessionStorage.getItem(EPHEMERAL_ALIVE_KEY) !== '1';
+    }
+    if (mode === 'timed') {
+      const raw = localStorage.getItem(SESSION_EXPIRES_AT_KEY);
+      const ts = raw ? Number(raw) : NaN;
+      return Number.isFinite(ts) && Date.now() >= ts;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
@@ -52,7 +102,11 @@ interface AuthContextValue {
   refreshAccountData: () => Promise<{ needsOnboarding: boolean; portalAccess: PortalAccessState }>;
   signInWithGoogle: () => Promise<string | null>;
   sendEmailOtp: (email: string, captchaToken?: string) => Promise<string | null>;
-  verifyEmailOtp: (email: string, token: string) => Promise<string | null>;
+  verifyEmailOtp: (
+    email: string,
+    token: string,
+    rememberDuration?: RememberDuration
+  ) => Promise<string | null>;
   signOut: () => Promise<void>;
 }
 
@@ -139,13 +193,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(async ({ data }) => {
       if (!mounted) return;
       const sess = data.session ?? null;
+      if (sess && isUserSessionExpired()) {
+        clearRememberDuration();
+        await supabase?.auth.signOut();
+        if (!mounted) return;
+        setSession(null);
+        setLoading(false);
+        setProfile(null);
+        setPortalAccess(EMPTY_PORTAL_ACCESS);
+        setAccountLoaded(true);
+        return;
+      }
       setSession(sess);
       setLoading(false);
       void hydrateAccount(sess?.user ?? null);
     });
+
+    const handleVisibilityCheck = () => {
+      if (document.visibilityState === 'visible' && isUserSessionExpired()) {
+        clearRememberDuration();
+        void supabase?.auth.signOut();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityCheck);
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!mounted) return;
@@ -162,6 +235,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return () => {
       mounted = false;
+      document.removeEventListener('visibilitychange', handleVisibilityCheck);
       sub.subscription.unsubscribe();
     };
   }, [hydrateAccount]);
@@ -198,7 +272,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return error ? error.message : null;
   };
 
-  const verifyEmailOtp = async (email: string, token: string): Promise<string | null> => {
+  const verifyEmailOtp = async (
+    email: string,
+    token: string,
+    rememberDuration: RememberDuration = '30d'
+  ): Promise<string | null> => {
     if (!supabase) return 'Supabase is not configured yet (.env.local).';
     const { error } = await supabase.auth.verifyOtp({
       email: email.trim().toLowerCase(),
@@ -206,6 +284,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       type: 'email',
     });
     if (!error) {
+      applyRememberDuration(rememberDuration);
       try {
         localStorage.removeItem('besidemall_admin_last_active_at');
         sessionStorage.removeItem('besidemall_admin_last_active_at');
@@ -217,6 +296,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOut = useCallback(async () => {
+    clearRememberDuration();
     try {
       localStorage.removeItem('besidemall_admin_last_active_at');
       sessionStorage.removeItem('besidemall_admin_last_active_at');
