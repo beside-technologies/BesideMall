@@ -86,8 +86,8 @@ BEGIN
       'cac_or_nin', p.cac_or_nin,
       'cac_document_url', p.cac_document_url,
       'passport_photo_url', p.passport_photo_url,
-      'total_orders', (SELECT COUNT(*)::INT FROM public.orders o WHERE o.buyer_id = p.id),
-      'lifetime_spend_kobo', COALESCE((SELECT SUM(o.total_kobo)::BIGINT FROM public.orders o WHERE o.buyer_id = p.id AND o.status NOT IN ('cancelled', 'refunded')), 0),
+      'total_orders', (SELECT COUNT(*)::INT FROM public.orders o WHERE o.buyer_user_id = p.id),
+      'lifetime_spend_kobo', COALESCE((SELECT SUM(o.total_kobo)::BIGINT FROM public.orders o WHERE o.buyer_user_id = p.id AND o.status NOT IN ('cancelled', 'refunded')), 0),
       'created_at', p.created_at
     ) AS row_obj
     FROM public.profiles p

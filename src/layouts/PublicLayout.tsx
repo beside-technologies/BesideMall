@@ -4,6 +4,7 @@ import {
   ChevronDown,
   LogOut,
   Menu,
+  MessageSquare,
   Package,
   Search,
   ShieldCheck,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../components/ui/BrandLogo.tsx';
 import { openCookiePreferences } from '../components/ui/CookieConsentBanner.tsx';
+import { NotificationBellPopover } from '../components/ui/NotificationBellPopover.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { ThemeSwitcher } from '../components/ui/ThemeSwitcher.tsx';
 import { OfflineBanner } from '../components/ui/OfflineBanner.tsx';
@@ -209,6 +211,8 @@ export const PublicLayout: React.FC = () => {
               </Link>
             )}
 
+            {user && <NotificationBellPopover enabled={Boolean(user)} />}
+
             {user ? (
               <div className="relative" ref={accountMenuRef}>
                 <button
@@ -236,6 +240,13 @@ export const PublicLayout: React.FC = () => {
                       >
                         <Package className="h-3.5 w-3.5 text-brand" />
                         My Account &amp; Orders
+                      </Link>
+                      <Link
+                        to="/account#support"
+                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-ink hover:bg-surface-soft"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5 text-brand" />
+                        Notifications &amp; Support
                       </Link>
 
                       {portalAccess.isVendor ? (
