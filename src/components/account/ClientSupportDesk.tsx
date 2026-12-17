@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Bell,
   CheckCircle2,
   Headphones,
   Paperclip,
@@ -13,7 +12,6 @@ import { uploadBesideMallFile } from '../../lib/storage.ts';
 import {
   classifyAttachmentKind,
   useCreateSupportThread,
-  useMyNotifications,
   useSendSupportMessage,
   useSupportThreadMessages,
   useSupportThreads,
@@ -38,7 +36,6 @@ export const ClientSupportDesk: React.FC = () => {
   const { user } = useAuth();
   const enabled = Boolean(user);
 
-  const { data: notifications = [] } = useMyNotifications(enabled);
   const { data: threads = [], isLoading: loadingThreads } = useSupportThreads({
     status: 'all',
     enabled,
@@ -155,52 +152,7 @@ export const ClientSupportDesk: React.FC = () => {
   };
 
   return (
-    <section id="support" className="mt-8 space-y-6">
-      {/* Live Notifications Banner Feed */}
-      <div className="rounded-2xl border border-line bg-surface p-5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Bell className="h-4 w-4 text-brand" />
-            <h2 className="text-sm font-bold text-ink">
-              Platform Alerts &amp; Notifications ({notifications.length})
-            </h2>
-          </div>
-          <span className="text-[11px] text-ink-muted">Live from BesideMall Operations</span>
-        </div>
-
-        {notifications.length === 0 ? (
-          <p className="mt-3 text-xs text-ink-muted">
-            No announcements or direct alerts yet. Important order, KYC, and dispatch notices appear here.
-          </p>
-        ) : (
-          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-            {notifications.slice(0, 6).map((n) => (
-              <div
-                key={n.id}
-                className="rounded-xl border border-line bg-bg p-3 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-ink">{n.title}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                      n.priority === 'urgent'
-                        ? 'bg-danger/15 text-danger'
-                        : n.priority === 'high'
-                          ? 'bg-accent/15 text-accent'
-                          : 'bg-brand/10 text-brand'
-                    }`}
-                  >
-                    {n.priority}
-                  </span>
-                </div>
-                <p className="mt-1 leading-relaxed text-ink-muted">{n.body}</p>
-                <p className="mt-1.5 text-[10px] text-ink-muted">{formatShortTime(n.created_at)}</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
+    <section id="support" className="mt-8">
       {/* Help & Support Desk with Full Media & Document Uploads */}
       <div className="rounded-2xl border border-line bg-surface p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
